@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main, WpfReorganize ]
     tags: [ '*' ]
-  pull_request_target:
+  pull_request:
     branches: [ main, WpfReorganize ]
   workflow_dispatch:
 
@@ -23,18 +23,10 @@ jobs:
       contents: read
 
     steps:
-    - name: Checkout trusted Builder
-      uses: actions/checkout@v7
-      with:
-        ref: ${{ github.sha }}
-        path: trusted
-        fetch-depth: 1
-        persist-credentials: false
-
     - name: Checkout tested commit
       uses: actions/checkout@v7
       with:
-        ref: ${{ github.event_name == 'pull_request_target' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+        ref: ${{ github.sha }}
         path: tested
         fetch-depth: 0
         persist-credentials: false
@@ -49,17 +41,13 @@ jobs:
     - name: Add MSBuild to PATH
       uses: microsoft/setup-msbuild@v3
 
-    - name: Restore trusted Builder
-      working-directory: trusted
-      run: dotnet restore eng/Builder/Builder.csproj -p:RestoreWpfRuntimePackages=false
+    - name: Build CI Builder from tested commit
+      working-directory: tested
+      run: dotnet build eng/Builder/Builder.csproj -p:RestoreWpfRuntimePackages=false --output "$env:RUNNER_TEMP/wpf-ci-builder"
 
-    - name: Build trusted Builder
-      working-directory: trusted
-      run: dotnet build eng/Builder/Builder.csproj --no-restore -p:RestoreWpfRuntimePackages=false
-
-    - name: Restore and rebuild solution through trusted Builder
-      working-directory: trusted
-      run: dotnet eng/Builder/bin/Builder.dll ci-build --repository ../tested --target solution
+    - name: Restore and rebuild solution
+      working-directory: tested
+      run: dotnet "$env:RUNNER_TEMP/wpf-ci-builder/Builder.dll" ci-build --repository . --target solution --trusted-sha ${{ github.event.pull_request.base.sha || github.sha }}
 
   build-package:
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
@@ -72,18 +60,10 @@ jobs:
       version: ${{ steps.build-package.outputs.version }}
 
     steps:
-    - name: Checkout trusted Builder
-      uses: actions/checkout@v7
-      with:
-        ref: ${{ github.sha }}
-        path: trusted
-        fetch-depth: 1
-        persist-credentials: false
-
     - name: Checkout tested commit
       uses: actions/checkout@v7
       with:
-        ref: ${{ github.event_name == 'pull_request_target' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+        ref: ${{ github.sha }}
         path: tested
         fetch-depth: 0
         persist-credentials: false
@@ -98,18 +78,14 @@ jobs:
     - name: Add MSBuild to PATH
       uses: microsoft/setup-msbuild@v3
 
-    - name: Restore trusted Builder
-      working-directory: trusted
-      run: dotnet restore eng/Builder/Builder.csproj -p:RestoreWpfRuntimePackages=false
+    - name: Build CI Builder from tested commit
+      working-directory: tested
+      run: dotnet build eng/Builder/Builder.csproj -p:RestoreWpfRuntimePackages=false --output "$env:RUNNER_TEMP/wpf-ci-builder"
 
-    - name: Build trusted Builder
-      working-directory: trusted
-      run: dotnet build eng/Builder/Builder.csproj --no-restore -p:RestoreWpfRuntimePackages=false
-
-    - name: Build and test package through trusted Builder
+    - name: Build and test package
       id: build-package
-      working-directory: trusted
-      run: dotnet eng/Builder/bin/Builder.dll ci-build --repository ../tested --target package
+      working-directory: tested
+      run: dotnet "$env:RUNNER_TEMP/wpf-ci-builder/Builder.dll" ci-build --repository . --target package --trusted-sha ${{ github.event.pull_request.base.sha || github.sha }}
 
     - name: Upload package test diagnostics
       if: failure()

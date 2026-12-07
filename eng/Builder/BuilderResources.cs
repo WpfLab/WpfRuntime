@@ -73,6 +73,8 @@ internal static class BuilderResources
 
     public static string NoPackagesToPublish => GetString(nameof(NoPackagesToPublish));
 
+    public static string InvalidPublishPackage => GetString(nameof(InvalidPublishPackage));
+
     public static string PackagePushResult => GetString(nameof(PackagePushResult));
 
     private static string GetString(string name) =>

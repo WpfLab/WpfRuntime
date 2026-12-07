@@ -26,7 +26,7 @@ internal sealed class GitHubArtifactCommentService
     )
     {
         ArgumentNullException.ThrowIfNull(workflowEvent);
-        if (!string.Equals(workflowEvent.EventName, "pull_request_target", StringComparison.Ordinal)
+        if (!GitHubActionsBuildMetadata.IsPullRequestEvent(workflowEvent.EventName)
             || !string.Equals
             (
                 workflowEvent.RunRepository.FullName,
@@ -36,7 +36,7 @@ internal sealed class GitHubArtifactCommentService
         {
             return GitHubArtifactCommentResult.Skip
             (
-                "workflow_run did not originate from this repository pull_request_target workflow."
+                "workflow_run did not originate from a pull request workflow in this repository."
             );
         }
 
@@ -191,7 +191,7 @@ internal sealed class GitHubArtifactCommentService
                 workflowEvent.Repository.FullName,
                 StringComparison.OrdinalIgnoreCase
             )
-            || !string.Equals(currentRun.Event, "pull_request_target", StringComparison.Ordinal)
+            || !string.Equals(currentRun.Event, workflowEvent.EventName, StringComparison.Ordinal)
             || currentRun.WorkflowId != workflowEvent.WorkflowId
             || (currentRun.RunAttempt <= 0 ? 1 : currentRun.RunAttempt) != runAttempt
             || !string.Equals(currentRun.Status.StringValue, "completed", StringComparison.Ordinal))
@@ -325,7 +325,6 @@ internal sealed class GitHubArtifactCommentService
                     currentRun.WorkflowId,
                     new WorkflowRunsRequest
                     {
-                        Event = "pull_request_target",
                         Created = $">={currentRun.CreatedAt.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}",
                     },
                     new ApiOptions
@@ -353,6 +352,11 @@ internal sealed class GitHubArtifactCommentService
                             currentRun.Id,
                             runAttempt
                         ) <= 0)
+                    {
+                        return false;
+                    }
+
+                    if (!GitHubActionsBuildMetadata.IsPullRequestEvent(candidate.Event))
                     {
                         return false;
                     }
