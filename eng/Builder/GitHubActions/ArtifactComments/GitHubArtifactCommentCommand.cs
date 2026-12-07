@@ -25,7 +25,7 @@ internal sealed class GitHubArtifactCommentCommand : ICommandHandler
                 ? Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY")
                 : SummaryPath;
             var workflowEvent = GitHubWorkflowRunEvent.Read(eventPath, repository);
-            if (!string.Equals(workflowEvent.EventName, "pull_request_target", StringComparison.Ordinal)
+            if (!GitHubActionsBuildMetadata.IsPullRequestEvent(workflowEvent.EventName)
                 || !string.Equals
                 (
                     workflowEvent.RunRepository.FullName,
@@ -36,7 +36,7 @@ internal sealed class GitHubArtifactCommentCommand : ICommandHandler
                 return Skip
                 (
                     summaryPath,
-                    "workflow_run did not originate from this repository pull_request_target workflow."
+                    "workflow_run did not originate from a pull request workflow in this repository."
                 );
             }
 

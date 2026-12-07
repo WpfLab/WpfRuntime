@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Net.Http;
 using System.Text.Json;
+using System.Xml.Linq;
 
 namespace WpfReorganize.Builder;
 
@@ -17,7 +18,8 @@ internal sealed class PublishPackagesService
         string outputDirectory,
         string nugetKey,
         string githubToken,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool requirePrerelease = false
     )
     {
         Directory.CreateDirectory(outputDirectory);
@@ -82,6 +84,12 @@ internal sealed class PublishPackagesService
             Log.Info(BuilderResources.NoPackagesToPublish);
         }
 
+        foreach (var package in packages.Concat(Directory.GetFiles(outputDirectory, "*.snupkg")))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ValidatePackageIdentity(package, requirePrerelease);
+        }
+
         var failed = false;
         foreach (var package in packages)
         foreach (var (source, key) in new[]
@@ -120,5 +128,29 @@ internal sealed class PublishPackagesService
         }
 
         return failed ? 1 : 0;
+    }
+
+    private static void ValidatePackageIdentity(string path, bool requirePrerelease)
+    {
+        using var archive = ZipFile.OpenRead(path);
+        var manifests = archive.Entries.Where(entry =>
+            entry.FullName == entry.Name && entry.Name.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (manifests.Length != 1)
+        {
+            throw new InvalidDataException(string.Format(BuilderResources.InvalidPublishPackage, Path.GetFileName(path)));
+        }
+
+        using var stream = manifests[0].Open();
+        var root = XDocument.Load(stream).Root;
+        var ns = root?.Name.Namespace ?? XNamespace.None;
+        var metadata = root?.Element(ns + "metadata");
+        var id = (string?)metadata?.Element(ns + "id");
+        var version = (string?)metadata?.Element(ns + "version");
+        if (!string.Equals(id, PackageMetadata.Id, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(version)
+            || (requirePrerelease && !version.Split('+', 2)[0].Contains('-')))
+        {
+            throw new InvalidDataException(string.Format(BuilderResources.InvalidPublishPackage, Path.GetFileName(path)));
+        }
     }
 }

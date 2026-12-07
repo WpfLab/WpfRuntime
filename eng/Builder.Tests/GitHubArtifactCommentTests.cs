@@ -8,10 +8,12 @@ public sealed class GitHubArtifactCommentTests
     private const string HeadSha = "1111111111111111111111111111111111111111";
     private const string TestedSha = "2222222222222222222222222222222222222222";
 
-    [Fact]
-    public void WorkflowRunEvent_ReadsTrustedRepositoryAndAssociation()
+    [Theory]
+    [InlineData("pull_request")]
+    [InlineData("pull_request_target")]
+    public void WorkflowRunEvent_ReadsTrustedRepositoryAndAssociation(string eventName)
     {
-        var eventPath = CreateWorkflowRunEvent();
+        var eventPath = CreateWorkflowRunEvent(eventName: eventName);
         try
         {
             var workflowEvent = GitHubWorkflowRunEvent.Read(eventPath, "owner/repository");
@@ -20,7 +22,7 @@ public sealed class GitHubArtifactCommentTests
             Assert.Equal(42, workflowEvent.RunId);
             Assert.Equal(9, workflowEvent.WorkflowId);
             Assert.Equal(2, workflowEvent.RunAttempt);
-            Assert.Equal("pull_request_target", workflowEvent.EventName);
+            Assert.Equal(eventName, workflowEvent.EventName);
             var association = Assert.Single(workflowEvent.PullRequests);
             Assert.Equal(11781, association.Number);
             Assert.Equal(HeadSha, association.HeadSha.ToString());
@@ -185,7 +187,7 @@ public sealed class GitHubArtifactCommentTests
             DateTime.UtcNow.AddDays(7),
             new ArtifactWorkflowRun());
 
-    private static string CreateWorkflowRunEvent(string headSha = HeadSha)
+    private static string CreateWorkflowRunEvent(string headSha = HeadSha, string eventName = "pull_request")
     {
         var path = Path.Join(Path.GetTempPath(), $"builder-workflow-run-{Guid.NewGuid():N}.json");
         File.WriteAllText(
@@ -197,7 +199,7 @@ public sealed class GitHubArtifactCommentTests
                 "id": 42,
                 "workflow_id": 9,
                 "run_attempt": 2,
-                "event": "pull_request_target",
+                "event": "{{eventName}}",
                 "conclusion": "success",
                 "status": "completed",
                 "created_at": "2025-02-03T04:05:06Z",
