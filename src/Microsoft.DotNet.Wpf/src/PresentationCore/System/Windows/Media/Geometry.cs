@@ -700,17 +700,15 @@ namespace System.Windows.Media
             unsafe
             {
                 MIL_PEN_DATA penData;
-                double[] dashArray = null;
 
-                pen.GetBasicPenData(&penData, out dashArray);
+                pen.GetBasicPenData(&penData, out double[] dashArray);
 
-                fixed (byte *pbPathData = pathData.SerializedData)
+                fixed (byte* pbPathData = pathData.SerializedData)
                 {
                     Debug.Assert(pbPathData != (byte*)0);
 
                     FillRule fillRule = FillRule.Nonzero;
-
-                    PathGeometry.FigureList list = new PathGeometry.FigureList();
+                    PathGeometry.FigureList list = new();
 
                     int hr;
                     fixed (double* ptrDashArray = dashArray)
@@ -740,9 +738,9 @@ namespace System.Windows.Media
 
                         resultGeometry = new PathGeometry(list.Figures, fillRule, null);
                     }
-}
 
-                return resultGeometry;
+                    return resultGeometry;
+                }
             }
         }
 
