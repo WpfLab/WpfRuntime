@@ -21,7 +21,7 @@ public sealed class PublishPackagesServiceTests
         });
         var directory = CreateDirectory();
 
-        await service.RunAsync(new("owner", "repo"), 42, directory, "nuget-key", "github-key", default);
+        await service.RunAsync(new("owner", "repo"), 42, directory, "nuget-key", "github-key", default, requirePrerelease: true);
 
         Assert.Equal(new[]
         {
@@ -79,7 +79,19 @@ public sealed class PublishPackagesServiceTests
         Assert.False(File.Exists(Path.Join(directory, "execute.ps1")));
     }
 
-    private static HttpClient CreateClient(List<string> requests) => new(new ResponseHandler(request =>
+    [Theory]
+    [InlineData("Other.Package", "1.2.3-preview")]
+    [InlineData("WpfLab.WpfRuntime", "1.2.3")]
+    public async Task PullRequestDoesNotPublishAPackageWithAnUnexpectedIdentity(string id, string version)
+    {
+        using var client = CreateClient([], id, version);
+        var service = new PublishPackagesService(client, (_, _) => throw new InvalidOperationException("Unexpected push"));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            service.RunAsync(new("owner", "repo"), 42, CreateDirectory(), "nuget-key", "github-key", default, requirePrerelease: true));
+    }
+
+    private static HttpClient CreateClient(List<string> requests, string id = "WpfLab.WpfRuntime", string version = "1.2.3-preview") => new(new ResponseHandler(request =>
     {
         var path = request.RequestUri!.PathAndQuery;
         requests.Add(path);
@@ -87,10 +99,10 @@ public sealed class PublishPackagesServiceTests
             ? new StringContent("{\"artifacts\":[{\"id\":1,\"name\":\"anything.nupkg\"},{\"id\":2,\"name\":\"anything.snupkg\"}]}")
             : new ByteArrayContent(CreateArchive(path.Contains("/1/", StringComparison.Ordinal)
                 ? ["../arbitrary.nupkg", "nested/second.nupkg", "execute.ps1"]
-                : ["nested/arbitrary.snupkg"]));
+                : ["nested/arbitrary.snupkg"], id, version));
     }));
 
-    private static byte[] CreateArchive(string[] names)
+    private static byte[] CreateArchive(string[] names, string id, string version)
     {
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -98,7 +110,12 @@ public sealed class PublishPackagesServiceTests
             foreach (var name in names)
             {
                 using var entry = archive.CreateEntry(name).Open();
-                entry.Write(Encoding.UTF8.GetBytes("package content"));
+                if (name.EndsWith(".nupkg", StringComparison.Ordinal) || name.EndsWith(".snupkg", StringComparison.Ordinal))
+                {
+                    using var package = new ZipArchive(entry, ZipArchiveMode.Create, leaveOpen: true);
+                    using var manifest = package.CreateEntry($"{id}.nuspec").Open();
+                    manifest.Write(Encoding.UTF8.GetBytes($"<package><metadata><id>{id}</id><version>{version}</version></metadata></package>"));
+                }
             }
         }
         return stream.ToArray();

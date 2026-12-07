@@ -8,8 +8,10 @@ public sealed class GitHubActionsBuildTests
     private const string TrustedSha = "2222222222222222222222222222222222222222";
     private const string TestedSha = "3333333333333333333333333333333333333333";
 
-    [Fact]
-    public void PullRequestEvent_CreatesTraceablePackageIdentity()
+    [Theory]
+    [InlineData("pull_request")]
+    [InlineData("pull_request_target")]
+    public void PullRequestEvent_CreatesTraceablePackageIdentity(string eventName)
     {
         var eventPath = CreateTemporaryFile(
             $$"""
@@ -25,7 +27,7 @@ public sealed class GitHubActionsBuildTests
         {
             var metadata = GitHubActionsBuildMetadata.Read(
                 eventPath,
-                "pull_request_target",
+                eventName,
                 TrustedSha);
             var identity = GitHubActionsBuildIdentity.Create(
                 metadata,

@@ -14,7 +14,11 @@ concurrency:
 
 jobs:
   publish-package:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.repository.full_name == github.repository &&
+      (github.event.workflow_run.path == '.github/workflows/build.yml' ||
+       startsWith(github.event.workflow_run.path, '.github/workflows/build.yml@'))
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -57,4 +61,5 @@ jobs:
         NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         PUBLISH_REPOSITORY: ${{ github.repository }}
         PUBLISH_RUN_ID: ${{ github.event.workflow_run.id }}
+        PUBLISH_RUN_EVENT: ${{ github.event.workflow_run.event }}
       run: dotnet eng/Builder/bin/Builder.dll publish-packages

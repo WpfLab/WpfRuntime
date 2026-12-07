@@ -6,6 +6,7 @@ internal sealed record GitHubActionsBuildMetadata
 {
     private static readonly HashSet<string> SupportedEvents =
     [
+        "pull_request",
         "pull_request_target",
         "push",
         "workflow_dispatch",
@@ -33,7 +34,9 @@ internal sealed record GitHubActionsBuildMetadata
 
     public GitObjectId? SourceHeadSha { get; }
 
-    public bool IsPullRequest => EventName == "pull_request_target";
+    public bool IsPullRequest => IsPullRequestEvent(EventName);
+
+    internal static bool IsPullRequestEvent(string? eventName) => eventName is "pull_request" or "pull_request_target";
 
     public static GitHubActionsBuildMetadata Read
     (
@@ -50,7 +53,7 @@ internal sealed record GitHubActionsBuildMetadata
 
         using var stream = File.OpenRead(eventPath);
         using var document = JsonDocument.Parse(stream);
-        if (eventName != "pull_request_target")
+        if (!IsPullRequestEvent(eventName))
         {
             return Create(eventName, trustedSha, null, null);
         }
@@ -90,7 +93,7 @@ internal sealed record GitHubActionsBuildMetadata
         }
 
         var parsedTrustedSha = GitObjectId.Parse(trustedSha);
-        if (eventName == "pull_request_target")
+        if (IsPullRequestEvent(eventName))
         {
             if (pullRequestNumber is null or <= 0 || string.IsNullOrWhiteSpace(sourceHeadSha))
             {

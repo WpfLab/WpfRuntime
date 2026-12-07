@@ -21,6 +21,7 @@ internal sealed class PublishPackagesCommand : ICommandHandler
             GitHubActionsEnvironment.GetRequired(Repository, "PUBLISH_REPOSITORY")
         );
         var runId = GitHubActionsEnvironment.GetPositiveInt64(RunId, "PUBLISH_RUN_ID");
+        var runEvent = GitHubActionsEnvironment.GetRequired(null, "PUBLISH_RUN_EVENT");
         var githubToken = GitHubActionsEnvironment.GetRequired(null, "GITHUB_TOKEN");
         var nugetKey = GitHubActionsEnvironment.GetRequired(null, "NUGET_API_KEY");
         using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
@@ -38,7 +39,8 @@ internal sealed class PublishPackagesCommand : ICommandHandler
             return await new PublishPackagesService(client, ProcessRunner.RunAsync).RunAsync
             (
                 repository, runId, Path.Join(Path.GetTempPath(), $"builder-publish-{Guid.NewGuid():N}"),
-                nugetKey, githubToken, cancellation.Token
+                nugetKey, githubToken, cancellation.Token,
+                requirePrerelease: GitHubActionsBuildMetadata.IsPullRequestEvent(runEvent)
             ).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

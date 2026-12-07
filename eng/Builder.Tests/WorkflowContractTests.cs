@@ -5,22 +5,26 @@ public sealed class WorkflowContractTests
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
     [Fact]
-    public void BuildWorkflow_UsesTrustedReadOnlyPullRequestTargetContract()
+    public void BuildWorkflow_UsesReadOnlyPullRequestContract()
     {
         var workflow = ReadWorkflow("build.yml");
         Assert.Contains("name: Build WPF NuGet Package", workflow, StringComparison.Ordinal);
         Assert.Contains("  push:", workflow, StringComparison.Ordinal);
         Assert.Contains("    tags: [ '*' ]", workflow, StringComparison.Ordinal);
         Assert.Contains("  workflow_dispatch:", workflow, StringComparison.Ordinal);
-        Assert.Contains("  pull_request_target:", workflow, StringComparison.Ordinal);
-        Assert.DoesNotContain("  pull_request:\n", workflow, StringComparison.Ordinal);
+        Assert.Contains("  pull_request:\n", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("  pull_request_target:", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("allow-unsafe-pr-checkout", workflow, StringComparison.Ordinal);
         Assert.Contains("permissions:\n  contents: read", workflow, StringComparison.Ordinal);
         Assert.DoesNotContain("packages: write", workflow, StringComparison.Ordinal);
         Assert.DoesNotContain("id-token: write", workflow, StringComparison.Ordinal);
         Assert.DoesNotContain("secrets.", workflow, StringComparison.Ordinal);
-        Assert.Equal(4, CountOccurrences(workflow, "persist-credentials: false"));
-        Assert.Equal(2, CountOccurrences(workflow, "refs/pull/{0}/merge"));
-        Assert.Equal(2, CountOccurrences(workflow, "Builder.dll ci-build"));
+        Assert.Equal(2, CountOccurrences(workflow, "persist-credentials: false"));
+        Assert.DoesNotContain("ref: ${{ github.event.pull_request.base.sha", workflow, StringComparison.Ordinal);
+        Assert.Equal(2, CountOccurrences(workflow, "ref: ${{ github.sha }}\n        path: tested"));
+        Assert.Equal(2, CountOccurrences(workflow, "working-directory: tested\n      run: dotnet build eng/Builder/Builder.csproj -p:RestoreWpfRuntimePackages=false --output \"$env:RUNNER_TEMP/wpf-ci-builder\""));
+        Assert.Equal(2, CountOccurrences(workflow, "--trusted-sha ${{ github.event.pull_request.base.sha || github.sha }}"));
+        Assert.Equal(2, CountOccurrences(workflow, "working-directory: tested\n      run: dotnet \"$env:RUNNER_TEMP/wpf-ci-builder/Builder.dll\" ci-build --repository ."));
         Assert.Contains("if: github.event_name != 'push' || github.ref != 'refs/heads/main'", workflow, StringComparison.Ordinal);
     }
 
@@ -41,7 +45,11 @@ public sealed class WorkflowContractTests
         var workflow = ReadWorkflow("publish-nuget.yml");
         Assert.Contains("workflows: [Build WPF NuGet Package]", workflow, StringComparison.Ordinal);
         Assert.Contains("types: [completed]", workflow, StringComparison.Ordinal);
-        Assert.Contains("if: github.event.workflow_run.conclusion == 'success'", workflow, StringComparison.Ordinal);
+        Assert.Contains("github.event.workflow_run.conclusion == 'success'", workflow, StringComparison.Ordinal);
+        Assert.Contains("github.event.workflow_run.repository.full_name == github.repository", workflow, StringComparison.Ordinal);
+        Assert.Contains("github.event.workflow_run.path == '.github/workflows/build.yml'", workflow, StringComparison.Ordinal);
+        Assert.Contains("startsWith(github.event.workflow_run.path, '.github/workflows/build.yml@')", workflow, StringComparison.Ordinal);
+        Assert.Contains("PUBLISH_RUN_EVENT: ${{ github.event.workflow_run.event }}", workflow, StringComparison.Ordinal);
         Assert.Contains("ref: ${{ github.sha }}", workflow, StringComparison.Ordinal);
         Assert.Contains("persist-credentials: false", workflow, StringComparison.Ordinal);
         Assert.Contains("Builder.dll publish-packages", workflow, StringComparison.Ordinal);
