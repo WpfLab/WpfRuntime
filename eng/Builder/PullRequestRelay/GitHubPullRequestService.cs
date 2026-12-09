@@ -165,7 +165,7 @@ internal sealed class GitHubPullRequestService
     internal static string CreateTitle(PullRequestSource source)
     {
         var title = SanitizeInlineText(source.Title, 160);
-        return $"[PR relay] {source.Address.Owner}/{source.Address.Repository}#{source.Address.Number}: {title}";
+        return $"{RelayMarkers.PullRequestTitlePrefix}{source.Address.SourceKey}: {title}";
     }
 
     internal static string CreateBody
@@ -187,7 +187,7 @@ internal sealed class GitHubPullRequestService
         $"Source-Head-SHA: {source.HeadSha}\n\n" +
         RelayMarkers.CreatePullRequestMarker(source.Address);
 
-    private static GitHubClient CreateClient(string token)
+    internal static GitHubClient CreateClient(string token)
     {
         if (string.IsNullOrWhiteSpace(token))
         {

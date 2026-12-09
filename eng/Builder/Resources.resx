@@ -11,6 +11,20 @@
   <data name="WorkspaceRootWithResume" xml:space="preserve"><value>--workspace-root is only for new relay runs and cannot be used with --resume-workspace.</value></data>
   <data name="UntrustedBuildConsentRequired" xml:space="preserve"><value>This command builds code from an external pull request. Run only in a disposable, low-privilege environment and pass --allow-untrusted-build to acknowledge the risk.</value></data>
   <data name="GitHubTokenRequired" xml:space="preserve"><value>Provide --github-token or set GITHUB_TOKEN for GitHub API access.</value></data>
+  <data name="ReleaseNotesTokenRequired" xml:space="preserve"><value>Set GITHUB_TOKEN for GitHub API access.</value></data>
+  <data name="ReleaseNotesTagsRequired" xml:space="preserve"><value>Specify both --from-tag and --to-tag.</value></data>
+  <data name="ReleaseNotesShallowHistory" xml:space="preserve"><value>Release notes require a complete Git history. Fetch the full history and both tags before retrying.</value></data>
+  <data name="ReleaseNotesInvalidTag" xml:space="preserve"><value>Local tag '{0}' is invalid or does not exist. Verify the tag name and fetch the tag if needed.</value></data>
+  <data name="ReleaseNotesNonAncestor" xml:space="preserve"><value>Tag '{0}' is not an ancestor of '{1}'.</value></data>
+  <data name="ReleaseNotesSourceConflict" xml:space="preserve"><value>{0}: conflicting upstream pull request references; review attribution manually.</value></data>
+  <data name="ReleaseNotesMissingSource" xml:space="preserve"><value>{0}: could not identify the upstream pull request; review attribution manually.</value></data>
+  <data name="ReleaseNotesMissingAuthor" xml:space="preserve"><value>{0}: could not determine the GitHub author of {1}.</value></data>
+  <data name="ReleaseNotesHeading" xml:space="preserve"><value>What's Changed</value></data>
+  <data name="ReleaseNotesEmpty" xml:space="preserve"><value>No changes between these tags.</value></data>
+  <data name="ReleaseNotesBy" xml:space="preserve"><value>by @{0}</value></data>
+  <data name="ReleaseNotesIn" xml:space="preserve"><value>in {0}</value></data>
+  <data name="ReleaseNotesRelayedIn" xml:space="preserve"><value>relayed in {0}</value></data>
+  <data name="ReleaseNotesChangelog" xml:space="preserve"><value>Full Changelog</value></data>
   <data name="GitPushAuthenticationMayPrompt" xml:space="preserve"><value>Publishing the relay branch with Git. Git Credential Manager, a browser sign-in window, or SSH authentication may prompt for the credentials configured for the target remote.</value></data>
 	<data name="PullRequestNotOpen" xml:space="preserve"><value>The source pull request must be open.</value></data>
   <data name="TargetBranchSourceConflict" xml:space="preserve"><value>The existing target branch or pull request belongs to a different source pull request and will not be overwritten.</value></data>

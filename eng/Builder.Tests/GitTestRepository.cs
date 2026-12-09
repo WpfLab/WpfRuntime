@@ -126,6 +126,9 @@ internal sealed class GitTestRepository : IDisposable
         return await ResolveAsync(SeedPath, "HEAD");
     }
 
+    internal Task CreateTagAsync(string name, GitObjectId sha) =>
+        RunAsync(SeedPath, "-c", "tag.gpgSign=false", "tag", "-a", "-m", name, name, sha.Value);
+
     public Task SetPullRequestRefAsync(GitObjectId sha) =>
         RunAsync(
             RootPath,
