@@ -369,6 +369,66 @@ public sealed class NuGetPackageServiceTests
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PublishSelectsPackagedWpfRuntimeAssetsAtTheCorrectStageAsync(bool singleFile)
+    {
+        var stagingDirectory = CreateStagingDirectory();
+        var runtimeDirectory = Path.Join(stagingDirectory, "runtimes", "win-x64", "lib", "net8.0");
+        var nativeDirectory = Path.Join(stagingDirectory, "runtimes", "win-x64", "native");
+        Directory.CreateDirectory(nativeDirectory);
+        var managedAsset = Path.Join(runtimeDirectory, "PresentationFramework.dll");
+        var nativeAsset = Path.Join(nativeDirectory, "PresentationNative_cor3.dll");
+        var nativeHost = Path.Join(nativeDirectory, "ijwhost.dll");
+        var managedHost = Path.Join(runtimeDirectory, "ijwhost.dll");
+        File.WriteAllText(managedAsset, "package-managed");
+        File.WriteAllText(nativeAsset, "package-native");
+        File.WriteAllText(nativeHost, "package-host");
+        File.WriteAllText(managedHost, "package-host");
+        NuGetPackageService.GenerateBuildTransitiveTargets(stagingDirectory);
+
+        var projectPath = Path.Join(stagingDirectory, "Publish.proj");
+        var publishDirectory = Path.Join(stagingDirectory, "publish");
+        var outputPath = Path.Join(stagingDirectory, "publish-assets.txt");
+        var targetsPath = Path.Join(stagingDirectory, "buildTransitive", $"{PackageMetadata.Id}.targets");
+        File.WriteAllText(projectPath, $$"""
+            <Project>
+              <PropertyGroup>
+                <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+                <PublishDir>{{publishDirectory}}</PublishDir>
+              </PropertyGroup>
+              <Import Project="{{targetsPath}}" />
+              <Target Name="ComputeResolvedFilesToPublishList">
+                <ItemGroup>
+                  <ResolvedFileToPublish Include="inbox/PresentationFramework.dll" RelativePath="PresentationFramework.dll" />
+                  <ResolvedFileToPublish Include="inbox/fr/PresentationFramework.dll" RelativePath="fr/PresentationFramework.dll" />
+                  <ResolvedFileToPublish Include="inbox/ijwhost.dll" RelativePath="ijwhost.dll" />
+                </ItemGroup>
+              </Target>
+              <Target Name="_HandleFileConflictsForPublish" DependsOnTargets="ComputeResolvedFilesToPublishList">
+                <WriteLinesToFile File="{{outputPath}}" Lines="@(ResolvedFileToPublish->'%(FullPath)')" Overwrite="true" />
+              </Target>
+              <Target Name="Publish" DependsOnTargets="_HandleFileConflictsForPublish" />
+            </Project>
+            """);
+
+        var result = await ProcessRunner.RunAsync(new ProcessRunOptions(
+            "dotnet", stagingDirectory, "msbuild", projectPath, "-target:Publish", "-nologo", "-verbosity:quiet",
+            $"-property:PublishSingleFile={singleFile}"));
+        Assert.True(result.ExitCode == 0, $"MSBuild failed.{Environment.NewLine}{result.StandardOutput}{Environment.NewLine}{result.StandardError}");
+
+        string[] expectedAssets = singleFile
+            ? [managedAsset, nativeAsset, nativeHost, Path.Join(stagingDirectory, "inbox", "fr", "PresentationFramework.dll")]
+            : [managedHost, Path.Join(stagingDirectory, "inbox", "PresentationFramework.dll"), Path.Join(stagingDirectory, "inbox", "fr", "PresentationFramework.dll")];
+        string[] expectedLooseFiles = singleFile ? [] : ["ijwhost.dll", "PresentationFramework.dll", "PresentationNative_cor3.dll"];
+        var looseFiles = Directory.Exists(publishDirectory) ? Directory.GetFiles(publishDirectory) : [];
+        Assert.Equal(
+            expectedAssets.Order(StringComparer.Ordinal).Concat(expectedLooseFiles.Order(StringComparer.Ordinal)),
+            File.ReadAllLines(outputPath).Order(StringComparer.Ordinal)
+                .Concat(looseFiles.Select(Path.GetFileName).Order(StringComparer.Ordinal)));
+    }
+
     [Fact]
     public void GenerateSymbolNuspecIncludesMultiplePdbFilesWithRuntimePaths()
     {

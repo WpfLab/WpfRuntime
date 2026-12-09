@@ -335,9 +335,25 @@ internal static class NuGetPackageService
                                    Text="[WpfRuntime refs after] Project=$(MSBuildProjectFullPath); TargetFramework=$(TargetFramework); RuntimeIdentifier=$(RuntimeIdentifier); ReferencePath=@(ReferencePath->'%(Filename)|%(Version)|%(FrameworkReferenceName)|%(Identity)', ' || ')" />
                         </Target>
 
+                        <Target Name="ResolveWpfLabSingleFilePublishAssets"
+                                AfterTargets="ComputeResolvedFilesToPublishList"
+                                Condition="'$(PublishSingleFile)' == 'true' And '@(_DotNetCampusWpfRuntimeDll)' != ''">
+                          <!-- Replace the inbox assets before the SDK checks conflicts or computes the bundle inputs. -->
+                          <ItemGroup>
+                            <_WpfLabSingleFilePublishAsset Include="@(_DotNetCampusWpfRuntimeDll)">
+                              <RelativePath>%(Filename)%(Extension)</RelativePath>
+                              <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                            </_WpfLabSingleFilePublishAsset>
+                            <ResolvedFileToPublish Remove="@(_WpfLabSingleFilePublishAsset)"
+                                                   MatchOnMetadata="RelativePath"
+                                                   MatchOnMetadataOptions="PathLike" />
+                            <ResolvedFileToPublish Include="@(_WpfLabSingleFilePublishAsset)" />
+                          </ItemGroup>
+                        </Target>
+
                         <Target Name="SelectDotNetCampusIjwHostPublishAsset"
                                 BeforeTargets="_HandleFileConflictsForPublish"
-                                Condition="'$(_DotNetCampusWpfRuntimeIdentifier)' != ''">
+                                Condition="'$(PublishSingleFile)' != 'true' And '$(_DotNetCampusWpfRuntimeIdentifier)' != ''">
                           <ItemGroup>
                             <_DotNetCampusIjwHostPublishAsset Include="@(ResolvedFileToPublish)"
                                                               Condition="'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ijwhost.dll'" />
@@ -359,7 +375,7 @@ internal static class NuGetPackageService
 
                         <Target Name="CopyDotNetCampusWpfRuntimeDllsToPublish"
                                 AfterTargets="Publish"
-                                Condition="'@(_DotNetCampusWpfRuntimeDll)' != '' And '$(PublishDir)' != ''">
+                                Condition="'$(PublishSingleFile)' != 'true' And '@(_DotNetCampusWpfRuntimeDll)' != '' And '$(PublishDir)' != ''">
                           <Copy SourceFiles="@(_DotNetCampusWpfRuntimeDll)"
                                 DestinationFolder="$(PublishDir)"
                                 SkipUnchangedFiles="true" />
