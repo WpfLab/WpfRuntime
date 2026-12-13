@@ -247,6 +247,23 @@ namespace System.Windows.Controls
         public const string GroupEdit = "EditStates";
         #endregion GroupEdit
 
+        #region GroupInputMode
+        /// <summary>
+        /// The drop-down was not opened by touch
+        /// </summary>
+        public const string StateInputModeDefault = "InputModeDefault";
+
+        /// <summary>
+        /// The drop-down was opened by touch
+        /// </summary>
+        public const string StateTouchInputMode = "TouchInputMode";
+
+        /// <summary>
+        /// Input mode state group
+        /// </summary>
+        public const string GroupInputMode = "InputModeStates";
+        #endregion GroupInputMode
+
         #region GroupActive
         /// <summary>
         /// Active state
