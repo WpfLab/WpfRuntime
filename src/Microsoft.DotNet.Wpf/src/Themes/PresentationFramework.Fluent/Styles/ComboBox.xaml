@@ -20,6 +20,8 @@
     <Thickness x:Key="ComboBoxChevronMargin">8,0,10,0</Thickness>
     <Thickness x:Key="ComboBoxItemMargin">3,2,3,0</Thickness>
     <Thickness x:Key="ComboBoxItemContentMargin">10,8,8,8</Thickness>
+    <Thickness x:Key="ComboBoxItemThemeTouchPadding">11,11,11,13</Thickness>
+    <system:Double x:Key="ComboBoxPopupThemeTouchMinWidth">240</system:Double>
     <system:Double x:Key="ComboBoxChevronSize">11.0</system:Double>
     <system:Double x:Key="ComboBoxPopupMinHeight">32.0</system:Double>
     <system:String x:Key="ComboBoxChevronDownGlyph">&#xE70D;</system:String>    
@@ -100,6 +102,18 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ComboBoxItem}">
                     <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="InputModeStates">
+                                <VisualState x:Name="InputModeDefault" />
+                                <VisualState x:Name="TouchInputMode">
+                                    <Storyboard>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_ContentPresenter" Storyboard.TargetProperty="Margin">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource ComboBoxItemThemeTouchPadding}" />
+                                        </ObjectAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
                         <Border
                             Name="ContentBorder"
                             Margin="{TemplateBinding Margin}"
@@ -173,6 +187,18 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ComboBox}">
                     <Grid>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="InputModeStates">
+                                <VisualState x:Name="InputModeDefault" />
+                                <VisualState x:Name="TouchInputMode">
+                                    <Storyboard>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="DropDownScrollViewer" Storyboard.TargetProperty="MinWidth">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource ComboBoxPopupThemeTouchMinWidth}" />
+                                        </ObjectAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
                         <Border
                             x:Name="ContentBorder"
                             Grid.Row="0"
@@ -274,6 +300,7 @@
                                         </Border.RenderTransform>
                                         <Grid>
                                             <ScrollViewer
+                                                x:Name="DropDownScrollViewer"
                                                 MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                                 Margin="0"
                                                 HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"

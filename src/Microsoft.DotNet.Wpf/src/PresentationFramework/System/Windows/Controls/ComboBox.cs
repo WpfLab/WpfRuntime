@@ -230,6 +230,11 @@ namespace System.Windows.Controls
 
             if (newValue)
             {
+                // Consume the press once it opens the drop-down; a press in the editable text can expire unused.
+                bool openedByTouch = comboBox._pressedByTouch && Environment.TickCount64 - comboBox._pressTick < TouchPromotionTimeoutMs;
+                comboBox._pressedByTouch = false;
+                comboBox.SetDropDownOpenedByTouch(openedByTouch);
+
                 // When the drop down opens, take capture
                 Mouse.Capture(comboBox, CaptureMode.SubTree);
 
@@ -1029,6 +1034,10 @@ namespace System.Windows.Controls
                 VisualStateManager.GoToState(this, VisualStates.StateUneditable, useTransitions);
             }
 
+            VisualStateManager.GoToState(this,
+                _dropDownOpenedByTouch ? VisualStates.StateTouchInputMode : VisualStates.StateInputModeDefault,
+                useTransitions);
+
             base.ChangeVisualState(useTransitions);
         }
 
@@ -1309,6 +1318,54 @@ namespace System.Windows.Controls
         }
 
         /// <summary>
+        ///     Records touch for hosts that promote it to a mouse press without a StylusDevice.
+        /// </summary>
+        protected override void OnPreviewTouchDown(TouchEventArgs e)
+        {
+            base.OnPreviewTouchDown(e);
+            _touchSincePress = true;
+            _touchTick = Environment.TickCount64;
+        }
+
+        /// <summary>
+        ///     Records the input mode for a drop-down opened by this press.
+        /// </summary>
+        protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+        {
+            // A touch that was cancelled or became a pan can expire without a mouse press.
+            long tick = Environment.TickCount64;
+            bool promotedTouch = _touchSincePress && tick - _touchTick < TouchPromotionTimeoutMs;
+            _pressedByTouch = !IsDropDownOpen && (promotedTouch || e.StylusDevice != null);
+            _pressTick = tick;
+            _touchSincePress = false;
+            base.OnPreviewMouseDown(e);
+        }
+
+        internal bool IsDropDownOpenedByTouch => _dropDownOpenedByTouch;
+
+        private void SetDropDownOpenedByTouch(bool openedByTouch)
+        {
+            if (_dropDownOpenedByTouch == openedByTouch)
+            {
+                return;
+            }
+
+            _dropDownOpenedByTouch = openedByTouch;
+
+            // Reused containers retain their templates; walk only the realized children of the items host.
+            if (ItemsHost != null)
+            {
+                foreach (UIElement child in ItemsHost.Children)
+                {
+                    if (child is ComboBoxItem item)
+                    {
+                        item.UpdateVisualState(false);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         ///     An event reporting a key was pressed
         /// </summary>
         protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -1330,6 +1387,9 @@ namespace System.Windows.Controls
 
         private void KeyDownHandler(KeyEventArgs e)
         {
+            _pressedByTouch = false;
+            _touchSincePress = false;
+
             bool handled = false;
             Key key = e.Key;
 
@@ -2029,6 +2089,12 @@ namespace System.Windows.Controls
 
         private TextBox _editableTextBoxSite;
         private Popup _dropDownPopup;
+        private const long TouchPromotionTimeoutMs = 2000;
+        private long _touchTick;
+        private long _pressTick;
+        private bool _touchSincePress;
+        private bool _pressedByTouch;
+        private bool _dropDownOpenedByTouch;
         private int _textBoxSelectionStart; // the location of selection before call to TextUpdated.
         private BitVector32 _cacheValid = new BitVector32(0);   // Condense boolean bits
         private ItemInfo _highlightedInfo; // info about the ComboBoxItem which is "highlighted"

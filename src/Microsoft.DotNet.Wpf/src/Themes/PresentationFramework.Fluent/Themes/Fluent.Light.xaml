@@ -1269,6 +1269,8 @@
   <Thickness x:Key="ComboBoxChevronMargin">8,0,10,0</Thickness>
   <Thickness x:Key="ComboBoxItemMargin">3,2,3,0</Thickness>
   <Thickness x:Key="ComboBoxItemContentMargin">10,8,8,8</Thickness>
+  <Thickness x:Key="ComboBoxItemThemeTouchPadding">11,11,11,13</Thickness>
+  <system:Double x:Key="ComboBoxPopupThemeTouchMinWidth">240</system:Double>
   <system:Double x:Key="ComboBoxChevronSize">11.0</system:Double>
   <system:Double x:Key="ComboBoxPopupMinHeight">32.0</system:Double>
   <system:String x:Key="ComboBoxChevronDownGlyph"></system:String>
@@ -1332,6 +1334,18 @@
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type ComboBoxItem}">
           <Grid>
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="InputModeStates">
+                <VisualState x:Name="InputModeDefault" />
+                <VisualState x:Name="TouchInputMode">
+                  <Storyboard>
+                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_ContentPresenter" Storyboard.TargetProperty="Margin">
+                      <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource ComboBoxItemThemeTouchPadding}" />
+                    </ObjectAnimationUsingKeyFrames>
+                  </Storyboard>
+                </VisualState>
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
             <Border Name="ContentBorder" Margin="{TemplateBinding Margin}" Padding="0" VerticalAlignment="Stretch" CornerRadius="{TemplateBinding Border.CornerRadius}" SnapsToDevicePixels="True">
               <Grid>
                 <ContentPresenter x:Name="PART_ContentPresenter" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
@@ -1385,6 +1399,18 @@
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type ComboBox}">
           <Grid>
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="InputModeStates">
+                <VisualState x:Name="InputModeDefault" />
+                <VisualState x:Name="TouchInputMode">
+                  <Storyboard>
+                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="DropDownScrollViewer" Storyboard.TargetProperty="MinWidth">
+                      <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource ComboBoxPopupThemeTouchMinWidth}" />
+                    </ObjectAnimationUsingKeyFrames>
+                  </Storyboard>
+                </VisualState>
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
             <Border x:Name="ContentBorder" Grid.Row="0" MinWidth="{TemplateBinding MinWidth}" MinHeight="{TemplateBinding MinHeight}" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding Border.CornerRadius}">
               <Grid HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
                 <!--
@@ -1421,7 +1447,7 @@
                       <TranslateTransform />
                     </Border.RenderTransform>
                     <Grid>
-                      <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" Margin="0" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" SnapsToDevicePixels="True" TextElement.FontSize="{TemplateBinding FontSize}" TextElement.FontWeight="{TemplateBinding FontWeight}" TextElement.Foreground="{TemplateBinding Foreground}" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+                      <ScrollViewer x:Name="DropDownScrollViewer" MaxHeight="{TemplateBinding MaxDropDownHeight}" Margin="0" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" SnapsToDevicePixels="True" TextElement.FontSize="{TemplateBinding FontSize}" TextElement.FontWeight="{TemplateBinding FontWeight}" TextElement.Foreground="{TemplateBinding Foreground}" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" TextElement.FontSize="{TemplateBinding FontSize}" />
                       </ScrollViewer>
                     </Grid>
