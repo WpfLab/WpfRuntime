@@ -141,7 +141,14 @@ internal static class BuildService
                 return 1;
             }
 
-            BuildRuntimeProjects(context, msbuildExe, projectsToBuild, targetFramework, failedProjects);
+            var packRoot = Directory.GetParent(refPackageRoot)?.Parent;
+            if (packRoot is null)
+            {
+                Log.Error($"Invalid reference package path: {refPackageRoot}");
+                return 1;
+            }
+
+            BuildRuntimeProjects(context, msbuildExe, projectsToBuild, targetFramework, packRoot.FullName, failedProjects);
             if (failedProjects.Count > 0)
             {
                 return 2;
@@ -162,6 +169,7 @@ internal static class BuildService
         string msbuildExe,
         string[] projectsToBuild,
         string targetFramework,
+        string packRoot,
         List<string> failedProjects
     )
     {
@@ -201,7 +209,7 @@ internal static class BuildService
                 }
 
                 var logPath = MsBuildService.GetBuildLogPath(context.BuildLogsDir, projectName, buildName);
-                var arguments = GetRuntimeBuildArguments(projectPath, projectPlatform, logPath, targetFramework);
+                var arguments = GetRuntimeBuildArguments(projectPath, projectPlatform, logPath, targetFramework, packRoot);
                 var result = ProcessRunner.Run(msbuildExe, arguments, context.RepoRoot);
                 if (result.ExitCode == 0)
                 {
@@ -353,9 +361,10 @@ internal static class BuildService
         string projectPath,
         string platform,
         string logPath,
-        string targetFramework = WpfRuntimeDefinition.DefaultTargetFramework
+        string targetFramework = WpfRuntimeDefinition.DefaultTargetFramework,
+        string? packRoot = null
     ) =>
-        $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform={platform} /p:WpfRuntimeAssemblyVersion={PackageMetadata.RuntimeAssemblyVersion} /p:DebugSymbols=true /p:DebugType=portable /p:WpfRuntimePinFrameworkPacks=true /p:WpfRuntimeTargetFramework={targetFramework} /p:UsePrebuiltPresentationBuildTasks=true /p:BuildPresentationBuildTasksOnDemand=false /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
+        $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform={platform} /p:WpfRuntimeAssemblyVersion={PackageMetadata.RuntimeAssemblyVersion} /p:DebugSymbols=true /p:DebugType=portable /p:WpfRuntimePinFrameworkPacks=true /p:WpfRuntimePackRoot=\"{packRoot}\" /p:WpfRuntimeTargetFramework={targetFramework} /p:UsePrebuiltPresentationBuildTasks=true /p:BuildPresentationBuildTasksOnDemand=false /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
 
     internal static string GetPresentationBuildTasksBuildArguments
     (

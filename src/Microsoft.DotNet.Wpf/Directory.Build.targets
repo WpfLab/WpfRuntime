@@ -2,6 +2,8 @@
   <!-- Let the SDK select installed packs for normal solution builds. -->
   <PropertyGroup Condition="'$(WpfRuntimePinFrameworkPacks)' == 'true' And '$(TargetFramework)' == '$(WpfRuntimeTargetFramework)'">
     <RuntimeFrameworkVersion Condition="'$(RuntimeFrameworkVersion)' == ''">$(WpfRuntimeFrameworkVersion)</RuntimeFrameworkVersion>
+    <!-- C++/CLI cannot restore missing SDK packs. Builder restores both the reference and IJW host packs. -->
+    <NetCoreTargetingPackRoot Condition="'$(MSBuildProjectExtension)' == '.vcxproj' And '$(WpfRuntimePackRoot)' != ''">$(WpfRuntimePackRoot)</NetCoreTargetingPackRoot>
   </PropertyGroup>
 
   <Import Project="..\..\Directory.Build.targets" />

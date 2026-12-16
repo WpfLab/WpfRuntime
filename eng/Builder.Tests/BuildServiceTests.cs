@@ -316,6 +316,17 @@ public sealed class BuildServiceTests
         Assert.Contains($"/p:WpfRuntimeTargetFramework={framework} ", arguments, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("DirectWriteForwarder.vcxproj", "x64", "net6.0")]
+    [InlineData("PresentationFramework.csproj", "x86", "net8.0")]
+    public void RuntimeBuildPassesIsolatedPackRootToProjectGraph(string project, string platform, string framework)
+    {
+        const string root = @"C:\CI workspace\.nuget\packages";
+        var arguments = BuildService.GetRuntimeBuildArguments(project, platform, "build.log", framework, root);
+
+        Assert.Contains($"/p:WpfRuntimePackRoot=\"{root}\" ", arguments, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void RuntimeBuildDefaultsToNet80()
     {

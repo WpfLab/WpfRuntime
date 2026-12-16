@@ -27,6 +27,7 @@
     <_WpfRuntimeDownload Include="microsoft.windowsdesktop.app.ref" Key="ref" />
     <_WpfRuntimeDownload Include="microsoft.netcore.app.host.win-x64" Key="host-win-x64" />
     <_WpfRuntimeDownload Include="microsoft.netcore.app.host.win-x86" Key="host-win-x86" />
+    <PackageDownload Include="microsoft.netcore.app.ref" Version="[$(_WpfNet6PackageVersion)];[$(_WpfNet8PackageVersion)]" />
     <PackageDownload Include="@(_WpfRuntimeDownload)" Version="[$(_WpfNet6PackageVersion)];[$(_WpfNet8PackageVersion)]" />
   </ItemGroup>
 
