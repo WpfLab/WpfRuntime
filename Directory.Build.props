@@ -35,9 +35,59 @@
           Project="Sdk.props"
           Condition="!Exists('$(WpfArcadeSdkProps)') Or !Exists('$(WpfArcadeSdkTargets)')"/>-->
 
-  <PropertyGroup>
-    <_WpfDesktopRefPackSubpath>Microsoft.WindowsDesktop.App.Ref\$(WpfRuntimeFrameworkVersion)\ref\$(WpfRuntimeTargetFramework)\</_WpfDesktopRefPackSubpath>
-  </PropertyGroup>
+  <UsingTask TaskName="DiscoverWpfRefPack" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Roots ParameterType="System.String[]" />
+      <References ParameterType="System.String[]" Required="true" />
+      <Tfm ParameterType="System.String" Required="true" />
+      <Result ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Result = string.Empty;
+        Version fallback = null;
+        foreach (var root in Roots ?? new string[0])
+        {
+            if (!Directory.Exists(root))
+            {
+                continue;
+            }
+
+            foreach (var directory in Directory.EnumerateDirectories(root))
+            {
+                var refRoot = Path.Combine(directory, "ref");
+                if (!Directory.Exists(refRoot))
+                {
+                    continue;
+                }
+
+                foreach (var path in Directory.EnumerateDirectories(refRoot, "net*"))
+                {
+                    if (!References.All(name => File.Exists(Path.Combine(path, name + ".dll"))))
+                    {
+                        continue;
+                    }
+
+                    if (string.Equals(Path.GetFileName(path), Tfm, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Result = path + Path.DirectorySeparatorChar;
+                        return true;
+                    }
+
+                    Version version;
+                    if (Version.TryParse(Path.GetFileName(directory).Split('-')[0], out version) && version > fallback)
+                    {
+                        fallback = version;
+                        Result = path + Path.DirectorySeparatorChar;
+                    }
+                }
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
 
   <PropertyGroup>
     <WpfSourceDir>$(MSBuildThisFileDirectory)src\Microsoft.DotNet.Wpf\src\</WpfSourceDir>

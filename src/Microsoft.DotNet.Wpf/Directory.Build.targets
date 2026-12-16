@@ -1,12 +1,13 @@
 <Project>
-  <PropertyGroup Condition="'$(TargetFramework)' == '$(WpfRuntimeTargetFramework)'">
+  <!-- Let the SDK select installed packs for normal solution builds. -->
+  <PropertyGroup Condition="'$(WpfRuntimePinFrameworkPacks)' == 'true' And '$(TargetFramework)' == '$(WpfRuntimeTargetFramework)'">
     <RuntimeFrameworkVersion Condition="'$(RuntimeFrameworkVersion)' == ''">$(WpfRuntimeFrameworkVersion)</RuntimeFrameworkVersion>
   </PropertyGroup>
 
   <Import Project="..\..\Directory.Build.targets" />
 
   <Target Name="SelectWpfRuntimeTargetingPacks" BeforeTargets="ProcessFrameworkReferences"
-          Condition="'$(TargetFramework)' == '$(WpfRuntimeTargetFramework)'">
+          Condition="'$(WpfRuntimePinFrameworkPacks)' == 'true' And '$(TargetFramework)' == '$(WpfRuntimeTargetFramework)'">
     <ItemGroup>
       <KnownFrameworkReference Update="Microsoft.NETCore.App;Microsoft.WindowsDesktop.App;Microsoft.WindowsDesktop.App.WPF;Microsoft.WindowsDesktop.App.WindowsForms"
                                Condition="'%(KnownFrameworkReference.TargetFramework)' == '$(WpfRuntimeTargetFramework)'">

@@ -355,7 +355,7 @@ internal static class BuildService
         string logPath,
         string targetFramework = WpfRuntimeDefinition.DefaultTargetFramework
     ) =>
-        $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform={platform} /p:WpfRuntimeAssemblyVersion={PackageMetadata.RuntimeAssemblyVersion} /p:DebugSymbols=true /p:DebugType=portable /p:WpfRuntimeTargetFramework={targetFramework} /p:UsePrebuiltPresentationBuildTasks=true /p:BuildPresentationBuildTasksOnDemand=false /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
+        $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform={platform} /p:WpfRuntimeAssemblyVersion={PackageMetadata.RuntimeAssemblyVersion} /p:DebugSymbols=true /p:DebugType=portable /p:WpfRuntimePinFrameworkPacks=true /p:WpfRuntimeTargetFramework={targetFramework} /p:UsePrebuiltPresentationBuildTasks=true /p:BuildPresentationBuildTasksOnDemand=false /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
 
     internal static string GetPresentationBuildTasksBuildArguments
     (
@@ -366,7 +366,7 @@ internal static class BuildService
     )
     {
         var runtimeFramework = targetFramework == "net472" ? WpfRuntimeDefinition.DefaultTargetFramework : targetFramework;
-        return $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform=x64 /p:WpfNativePlatform={outputPlatform} /p:TargetFramework={targetFramework} /p:WpfRuntimeTargetFramework={runtimeFramework} /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
+        return $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform=x64 /p:WpfNativePlatform={outputPlatform} /p:TargetFramework={targetFramework} /p:WpfRuntimeTargetFramework={runtimeFramework} /p:WpfRuntimePinFrameworkPacks=true /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
     }
 
     internal static string GetPresentationBuildTasksOutputPath

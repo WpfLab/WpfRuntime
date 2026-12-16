@@ -38,16 +38,18 @@
   <Target Name="AddWindowsDesktopReferences"
           BeforeTargets="ResolveAssemblyReferences"
           Condition="'@(MicrosoftPrivateWinFormsReference)' != ''">
-    <PropertyGroup Condition="'$(WpfWindowsDesktopReferencePath)' == ''">
-      <_WpfSdkDesktopRefPath>$(NetCoreTargetingPackRoot)\$(_WpfDesktopRefPackSubpath)</_WpfSdkDesktopRefPath>
-      <_WpfInstalledDesktopRefPath>$(ProgramW6432)\dotnet\packs\$(_WpfDesktopRefPackSubpath)</_WpfInstalledDesktopRefPath>
-      <_WpfNuGetDesktopRefPath>$(NuGetPackageRoot)microsoft.windowsdesktop.app.ref\$(WpfRuntimeFrameworkVersion)\ref\$(WpfRuntimeTargetFramework)\</_WpfNuGetDesktopRefPath>
-      <WpfWindowsDesktopReferencePath Condition="'$(NetCoreTargetingPackRoot)' != '' And Exists('$(_WpfSdkDesktopRefPath)Accessibility.dll')">$(_WpfSdkDesktopRefPath)</WpfWindowsDesktopReferencePath>
-      <WpfWindowsDesktopReferencePath Condition="'$(WpfWindowsDesktopReferencePath)' == '' And Exists('$(_WpfInstalledDesktopRefPath)Accessibility.dll')">$(_WpfInstalledDesktopRefPath)</WpfWindowsDesktopReferencePath>
-      <WpfWindowsDesktopReferencePath Condition="'$(WpfWindowsDesktopReferencePath)' == '' And Exists('$(_WpfNuGetDesktopRefPath)Accessibility.dll')">$(_WpfNuGetDesktopRefPath)</WpfWindowsDesktopReferencePath>
-    </PropertyGroup>
+    <ItemGroup Condition="'$(WpfWindowsDesktopReferencePath)' == ''">
+      <_WpfRefPackRoot Include="$(NetCoreTargetingPackRoot)\Microsoft.WindowsDesktop.App.Ref" Condition="'$(NetCoreTargetingPackRoot)' != ''" />
+      <_WpfRefPackRoot Include="$(ProgramW6432)\dotnet\packs\Microsoft.WindowsDesktop.App.Ref" Condition="'$(ProgramW6432)' != ''" />
+      <_WpfRefPackRoot Include="$(NuGetPackageRoot)\microsoft.windowsdesktop.app.ref" Condition="'$(NuGetPackageRoot)' != ''" />
+    </ItemGroup>
+    <DiscoverWpfRefPack Condition="'$(WpfWindowsDesktopReferencePath)' == ''"
+                        Roots="@(_WpfRefPackRoot)" Tfm="$(WpfRuntimeTargetFramework)"
+                        References="@(MicrosoftPrivateWinFormsReference)">
+      <Output TaskParameter="Result" PropertyName="WpfWindowsDesktopReferencePath" />
+    </DiscoverWpfRefPack>
     <Error Condition="'$(WpfWindowsDesktopReferencePath)' == ''"
-           Text="Install Microsoft.WindowsDesktop.App.Ref $(WpfRuntimeFrameworkVersion) for $(WpfRuntimeTargetFramework), or set WpfWindowsDesktopReferencePath to its reference directory." />
+           Text="Install Microsoft.WindowsDesktop.App.Ref for $(WpfRuntimeTargetFramework), or set WpfWindowsDesktopReferencePath to its reference directory." />
     <ItemGroup>
       <Reference Include="@(MicrosoftPrivateWinFormsReference->'$(WpfWindowsDesktopReferencePath)%(Identity).dll')"
                  Private="false">

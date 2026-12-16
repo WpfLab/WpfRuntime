@@ -500,7 +500,8 @@ public sealed class NuGetPackageServiceTests
     {
         var stagingDirectory = CreateStagingDirectory();
         var runtimeDirectory = Path.Join(stagingDirectory, "runtimes", "win-x64", "lib", "net8.0");
-        var nativeDirectory = Path.Join(stagingDirectory, "runtimes", "win-x64", "native");
+        var nativeDirectory = Path.Join(stagingDirectory, "native", "net8.0", "win-x64");
+        Directory.CreateDirectory(runtimeDirectory);
         Directory.CreateDirectory(nativeDirectory);
         var managedAsset = Path.Join(runtimeDirectory, "PresentationFramework.dll");
         var nativeAsset = Path.Join(nativeDirectory, "PresentationNative_cor3.dll");
@@ -519,6 +520,7 @@ public sealed class NuGetPackageServiceTests
         File.WriteAllText(projectPath, $$"""
             <Project>
               <PropertyGroup>
+                <TargetFramework>net8.0-windows</TargetFramework>
                 <RuntimeIdentifier>win-x64</RuntimeIdentifier>
                 <PublishDir>{{publishDirectory}}</PublishDir>
               </PropertyGroup>
@@ -543,8 +545,8 @@ public sealed class NuGetPackageServiceTests
         Assert.True(result.ExitCode == 0, $"MSBuild failed.{Environment.NewLine}{result.StandardOutput}{Environment.NewLine}{result.StandardError}");
 
         string[] expectedAssets = singleFile
-            ? [managedAsset, nativeAsset, nativeHost, Path.Join(stagingDirectory, "inbox", "fr", "PresentationFramework.dll")]
-            : [managedHost, Path.Join(stagingDirectory, "inbox", "PresentationFramework.dll"), Path.Join(stagingDirectory, "inbox", "fr", "PresentationFramework.dll")];
+            ? [managedAsset, nativeAsset, managedHost, Path.Join(stagingDirectory, "inbox", "fr", "PresentationFramework.dll")]
+            : [nativeAsset, managedHost, Path.Join(stagingDirectory, "inbox", "PresentationFramework.dll"), Path.Join(stagingDirectory, "inbox", "fr", "PresentationFramework.dll")];
         string[] expectedLooseFiles = singleFile ? [] : ["ijwhost.dll", "PresentationFramework.dll", "PresentationNative_cor3.dll"];
         var looseFiles = Directory.Exists(publishDirectory) ? Directory.GetFiles(publishDirectory) : [];
         Assert.Equal(
