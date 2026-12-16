@@ -10,6 +10,7 @@ try
         .AddHandler<CompareCommand>()
         .AddHandler<TestPackageCommand>()
         .AddHandler<RelayPullRequestCommand>()
+        .AddHandler<ReleaseNotesCommand>()
         .AddHandler<GitHubActionsBuildCommand>()
         .AddHandler<GitHubArtifactCommentCommand>()
         .AddHandler<PublishPackagesCommand>()

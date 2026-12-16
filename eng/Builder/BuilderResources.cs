@@ -20,6 +20,20 @@ internal static class BuilderResources
     public static string UntrustedBuildConsentRequired => GetString(nameof(UntrustedBuildConsentRequired));
 
     public static string GitHubTokenRequired => GetString(nameof(GitHubTokenRequired));
+    internal static string ReleaseNotesTokenRequired => GetString(nameof(ReleaseNotesTokenRequired));
+    internal static string ReleaseNotesTagsRequired => GetString(nameof(ReleaseNotesTagsRequired));
+    internal static string ReleaseNotesShallowHistory => GetString(nameof(ReleaseNotesShallowHistory));
+    internal static string ReleaseNotesInvalidTag => GetString(nameof(ReleaseNotesInvalidTag));
+    internal static string ReleaseNotesNonAncestor => GetString(nameof(ReleaseNotesNonAncestor));
+    internal static string ReleaseNotesSourceConflict => GetString(nameof(ReleaseNotesSourceConflict));
+    internal static string ReleaseNotesMissingSource => GetString(nameof(ReleaseNotesMissingSource));
+    internal static string ReleaseNotesMissingAuthor => GetString(nameof(ReleaseNotesMissingAuthor));
+    internal static string ReleaseNotesHeading => GetString(nameof(ReleaseNotesHeading));
+    internal static string ReleaseNotesEmpty => GetString(nameof(ReleaseNotesEmpty));
+    internal static string ReleaseNotesBy => GetString(nameof(ReleaseNotesBy));
+    internal static string ReleaseNotesIn => GetString(nameof(ReleaseNotesIn));
+    internal static string ReleaseNotesRelayedIn => GetString(nameof(ReleaseNotesRelayedIn));
+    internal static string ReleaseNotesChangelog => GetString(nameof(ReleaseNotesChangelog));
 
     public static string GitPushAuthenticationMayPrompt => GetString(nameof(GitPushAuthenticationMayPrompt));
 

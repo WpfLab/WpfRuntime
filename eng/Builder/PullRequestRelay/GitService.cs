@@ -39,6 +39,98 @@ internal sealed class GitService
         return path ?? throw new InvalidOperationException("git.exe was not found on PATH.");
     }
 
+    internal async Task<GitHubRepositoryAddress> GetReleaseRepositoryAsync
+    (
+        string repositoryPath,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await RunAsync
+        (
+            repositoryPath, null, cancellationToken, false, "remote", "get-url", "origin"
+        ).ConfigureAwait(false);
+        return GitHubRepositoryAddress.ParseRemote(GetSingleLine(result));
+    }
+
+    internal async Task<IReadOnlyList<ReleaseCommit>> GetReleaseCommitsAsync
+    (
+        string repositoryPath,
+        string fromTag,
+        string toTag,
+        CancellationToken cancellationToken
+    )
+    {
+        var shallow = await RunAsync
+        (
+            repositoryPath, null, cancellationToken, false, "rev-parse", "--is-shallow-repository"
+        ).ConfigureAwait(false);
+        if (GetSingleLine(shallow) == "true")
+        {
+            throw new InvalidOperationException(BuilderResources.ReleaseNotesShallowHistory);
+        }
+
+        var from = await ResolveTagAsync(repositoryPath, fromTag, cancellationToken).ConfigureAwait(false);
+        var to = await ResolveTagAsync(repositoryPath, toTag, cancellationToken).ConfigureAwait(false);
+        var ancestry = await RunAsync
+        (
+            repositoryPath, null, cancellationToken, true, "merge-base", "--is-ancestor", from.Value, to.Value
+        ).ConfigureAwait(false);
+        if (ancestry.ExitCode == 1)
+        {
+            throw new InvalidOperationException(string.Format(BuilderResources.ReleaseNotesNonAncestor, fromTag, toTag));
+        }
+
+        if (ancestry.ExitCode != 0)
+        {
+            throw CreateGitException(ancestry, ["merge-base", "--is-ancestor"]);
+        }
+
+        // NUL separates fields without treating newlines in trailer values as commit boundaries.
+        var result = await RunAsync
+        (
+            repositoryPath, null, cancellationToken, false, "--no-pager", "log", "--no-show-signature", "--no-color",
+            "--reverse", "--topo-order", "-z",
+            $"--format=%H%x00%s%x00%(trailers:key={RelayMarkers.SourcePullRequestKey},valueonly,separator=%x0A)",
+            $"{from}..{to}", "--"
+        ).ConfigureAwait(false);
+        var fields = result.StandardOutput.Split('\0');
+        var commits = new List<ReleaseCommit>();
+        for (var index = 0; index + 2 < fields.Length; index += 3)
+        {
+            commits.Add(new ReleaseCommit(GitObjectId.Parse(fields[index]), fields[index + 1], SplitLines(fields[index + 2])));
+        }
+
+        return commits;
+    }
+
+    private async Task<GitObjectId> ResolveTagAsync
+    (
+        string repositoryPath,
+        string tag,
+        CancellationToken cancellationToken
+    )
+    {
+        var reference = $"refs/tags/{tag}";
+        var validation = await RunAsync
+        (
+            repositoryPath, null, cancellationToken, true, "check-ref-format", reference
+        ).ConfigureAwait(false);
+        if (validation.ExitCode == 0)
+        {
+            var result = await RunAsync
+            (
+                repositoryPath, null, cancellationToken, true, "rev-parse", "--verify", "--end-of-options",
+                $"{reference}^{{commit}}"
+            ).ConfigureAwait(false);
+            if (result.ExitCode == 0)
+            {
+                return GitObjectId.Parse(GetSingleLine(result));
+            }
+        }
+
+        throw new ArgumentException(string.Format(BuilderResources.ReleaseNotesInvalidTag, tag));
+    }
+
     public async Task<TargetRepository> ResolveTargetAsync
     (
         string callerRepository,
