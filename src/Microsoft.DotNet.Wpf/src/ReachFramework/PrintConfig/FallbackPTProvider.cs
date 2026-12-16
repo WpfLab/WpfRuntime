@@ -646,7 +646,10 @@ namespace MS.Internal.Printing.Configuration
 
         private void VerifyAccess()
         {
-            ObjectDisposedException.ThrowIf(_deviceHandle is null, typeof(PTProvider));
+            if (_deviceHandle is null)
+            {
+                throw new ObjectDisposedException(typeof(PTProvider).FullName);
+            }
         }
 
         #endregion Private Methods

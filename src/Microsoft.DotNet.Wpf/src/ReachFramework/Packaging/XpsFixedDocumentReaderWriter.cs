@@ -413,7 +413,10 @@ namespace System.Windows.Xps.Packaging
         AddFixedPage(
             )
         {
-            ObjectDisposedException.ThrowIf(_metroPart is null || CurrentXpsManager.MetroPackage is null, typeof(XpsFixedDocumentReaderWriter));
+            if (_metroPart is null || CurrentXpsManager.MetroPackage is null)
+            {
+                throw new ObjectDisposedException(typeof(XpsFixedDocumentReaderWriter).FullName);
+            }
 
             //
             // Only one page can be created/written at a time.

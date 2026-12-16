@@ -879,7 +879,10 @@ namespace System.Windows.Controls.Primitives
         /// </summary>
         private void CheckDisposed()
         {
-            ObjectDisposedException.ThrowIf(_disposed, typeof(DocumentPageView));
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(typeof(DocumentPageView).FullName);
+            }
         }
 
         /// <summary>

@@ -297,7 +297,7 @@ namespace System.Windows.Controls
             ArgumentNullException.ThrowIfNull(array);
             if (array.Rank > 1)
                 throw new ArgumentException(SR.BadTargetArray, "array"); // array is multidimensional.
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentRange.ThrowIfNegative(index);
 
             // use the view instead of the collection, because it may have special sort/filter
             if (!EnsureCollectionView())
@@ -340,7 +340,7 @@ namespace System.Windows.Controls
         public override object GetItemAt(int index)
         {
             // only check lower bound because Count could be expensive
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentRange.ThrowIfNegative(index);
 
             VerifyRefreshNotDeferred();
 
@@ -350,7 +350,7 @@ namespace System.Windows.Controls
             if (_collectionView == _internalView)
             {
                 // check upper bound here because we know it's not expensive
-                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _internalView.Count);
+                ArgumentRange.ThrowIfGreaterThanOrEqual(index, _internalView.Count);
             }
 
             return _collectionView.GetItemAt(index);
@@ -532,8 +532,8 @@ namespace System.Windows.Controls
             {
                 CheckIsUsingInnerView();
 
-                ArgumentOutOfRangeException.ThrowIfNegative(index);
-                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _internalView.Count);
+                ArgumentRange.ThrowIfNegative(index);
+                ArgumentRange.ThrowIfGreaterThanOrEqual(index, _internalView.Count);
 
                 _internalView[index] = value;
             }

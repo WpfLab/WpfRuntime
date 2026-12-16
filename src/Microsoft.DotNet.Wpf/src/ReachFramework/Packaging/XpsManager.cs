@@ -209,13 +209,21 @@ namespace System.Windows.Xps.Packaging
             }
             set
             {
-                ObjectDisposedException.ThrowIf(_metroPackage is null, typeof(XpsManager));
+                CheckDisposed();
                 if ( !Streaming && null != GetXpsDocumentStartingPart(_metroPackage))
                 {
                     throw new XpsPackagingException(SR.ReachPackaging_AlreadyHasStartingPart);
                 }
 
                 SetXpsDocumentStartingPart(_metroPackage, value);
+            }
+        }
+
+        private void CheckDisposed()
+        {
+            if (_metroPackage is null)
+            {
+                throw new ObjectDisposedException(typeof(XpsManager).FullName);
             }
         }
 
@@ -303,7 +311,7 @@ namespace System.Windows.Xps.Packaging
             Uri      	partUri
             )
        {
-            ObjectDisposedException.ThrowIf(_metroPackage is null, typeof(XpsManager));
+            CheckDisposed();
             if (!IsWriter)
             {
                 throw new XpsPackagingException(SR.ReachPackaging_OnlyWriters);
@@ -353,7 +361,7 @@ namespace System.Windows.Xps.Packaging
             ContentType contentType
             )
         {
-            ObjectDisposedException.ThrowIf(_metroPackage is null, typeof(XpsManager));
+            CheckDisposed();
             if (!IsWriter)
             {
                 throw new XpsPackagingException(SR.ReachPackaging_OnlyWriters);
@@ -399,7 +407,7 @@ namespace System.Windows.Xps.Packaging
         GenerateObfuscatedFontPart(
             )
         {
-            ObjectDisposedException.ThrowIf(_metroPackage is null, typeof(XpsManager));
+            CheckDisposed();
             if (!IsWriter)
             {
                 throw new XpsPackagingException(SR.ReachPackaging_OnlyWriters);
@@ -542,7 +550,7 @@ namespace System.Windows.Xps.Packaging
             Uri         uri
             )
         {
-            ObjectDisposedException.ThrowIf(_metroPackage is null, typeof(XpsManager));
+            CheckDisposed();
 
             if (_cachedParts.ContainsKey(uri))
             {
@@ -864,7 +872,7 @@ namespace System.Windows.Xps.Packaging
             )
         {
             PackageDigitalSignature signature = null;
-            ObjectDisposedException.ThrowIf(_metroPackage is null, typeof(XpsManager));
+            CheckDisposed();
 
             PackageDigitalSignatureManager dsm = new PackageDigitalSignatureManager(_metroPackage);
             if( embedCertificate )

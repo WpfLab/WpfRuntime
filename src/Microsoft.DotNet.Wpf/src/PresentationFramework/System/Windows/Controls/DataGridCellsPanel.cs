@@ -2150,8 +2150,8 @@ namespace System.Windows.Controls
                 return;
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, parentDataGrid.Columns.Count);
+            ArgumentRange.ThrowIfNegative(index);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(index, parentDataGrid.Columns.Count);
 
             // if the column widths aren't known, try again when they are
             if (parentDataGrid.InternalColumns.ColumnWidthsComputationPending)

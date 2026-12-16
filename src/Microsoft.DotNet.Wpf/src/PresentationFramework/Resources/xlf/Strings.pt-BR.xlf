@@ -162,6 +162,26 @@
         <target state="translated">A propriedade '{1}' do argumento '{0}' não deve ser nula.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ArgumentRangeGreaterThan">
+        <source>'{0}' must be greater than {1}.</source>
+        <target state="new">'{0}' must be greater than {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ArgumentRangeGreaterThanOrEqual">
+        <source>'{0}' must be greater than or equal to {1}.</source>
+        <target state="new">'{0}' must be greater than or equal to {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ArgumentRangeLessThan">
+        <source>'{0}' must be less than {1}.</source>
+        <target state="new">'{0}' must be less than {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ArgumentRangeLessThanOrEqual">
+        <source>'{0}' must be less than or equal to {1}.</source>
+        <target state="new">'{0}' must be less than or equal to {1}.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="Argument_InvalidOffLen">
         <source>Offset and length were out of bounds for the array or count is greater than the number of elements from index to the end of the source collection.</source>
         <target state="translated">O deslocamento e o comprimento estavam fora dos limites para a matriz ou a contagem é maior do que o número de elementos do índice até o fim da coleção de origem.</target>

@@ -6,6 +6,30 @@ namespace WpfReorganize.Builder.Tests;
 
 public sealed class NuGetPackageServiceTests
 {
+    [Theory]
+    [InlineData("win-x64")]
+    [InlineData("win-x86")]
+    public void CopyNativeDllsUsesNet8OnlyForMil(string rid)
+    {
+        var root = CreateStagingDirectory();
+        var runtime = Path.Join(root, "net6.0");
+        var mil = Path.Join(root, "net8.0");
+        foreach (var package in new[] { runtime, mil })
+        {
+            var source = Directory.CreateDirectory(Path.Join(package, "runtimes", rid, "native"));
+            File.WriteAllText(Path.Join(source.FullName, "wpfgfx_cor3.dll"), package);
+            File.WriteAllText(Path.Join(source.FullName, "PresentationNative_cor3.dll"), package);
+        }
+
+        var destination = Path.Join(root, "output");
+        NuGetPackageService.CopyNativeDllsFromPackage(
+            new Dictionary<string, string> { [rid] = runtime }, rid, destination, mil);
+
+        Assert.Equal((mil, runtime),
+            (File.ReadAllText(Path.Join(destination, "wpfgfx_cor3.dll")),
+             File.ReadAllText(Path.Join(destination, "PresentationNative_cor3.dll"))));
+    }
+
     [Fact]
     public void CopyIjwHostFromPackageCopiesFileToNativeAndRuntimeLibDirectories()
     {
@@ -32,10 +56,6 @@ public sealed class NuGetPackageServiceTests
     public void GenerateNuspecIncludesRepositoryReadme()
     {
         var stagingDirectory = CreateStagingDirectory();
-        foreach (var rid in new[] { "win-x64", "win-x86" })
-        {
-            Directory.CreateDirectory(Path.Join(stagingDirectory, "runtimes", rid, "native"));
-        }
 
         var readmePath = Path.Join(Path.GetTempPath(), $"builder-readme-{Guid.NewGuid():N}.md");
         File.WriteAllText(readmePath, "# Package README");
@@ -56,10 +76,6 @@ public sealed class NuGetPackageServiceTests
     public void GenerateNuspecIncludesPresentationBuildTaskAssets()
     {
         var stagingDirectory = CreateStagingDirectory();
-        foreach (var rid in new[] { "win-x64", "win-x86" })
-        {
-            Directory.CreateDirectory(Path.Join(stagingDirectory, "runtimes", rid, "native"));
-        }
 
         var readmePath = Path.Join(Path.GetTempPath(), $"builder-readme-{Guid.NewGuid():N}.md");
         File.WriteAllText(readmePath, "# Package README");
@@ -88,10 +104,6 @@ public sealed class NuGetPackageServiceTests
     public void GenerateNuspecUsesDirectoriesForPresentationBuildTaskTargets()
     {
         var stagingDirectory = CreateStagingDirectory();
-        foreach (var rid in new[] { "win-x64", "win-x86" })
-        {
-            Directory.CreateDirectory(Path.Join(stagingDirectory, "runtimes", rid, "native"));
-        }
 
         var readmePath = Path.Join(Path.GetTempPath(), $"builder-readme-{Guid.NewGuid():N}.md");
         File.WriteAllText(readmePath, "# Package README");
@@ -102,27 +114,29 @@ public sealed class NuGetPackageServiceTests
         var targets = document.Descendants(ns + "file")
             .Where(element => element.Attribute("src")?.Value.StartsWith("buildTransitive\\", StringComparison.Ordinal) == true
                 || element.Attribute("src")?.Value.StartsWith("tools\\net8.0\\", StringComparison.Ordinal) == true)
-            .Select(element => element.Attribute("target")?.Value)
+            .Select(element => element.Attribute("target")?.Value
+                ?? throw new InvalidDataException("Build task file target is missing"))
             .ToArray();
 
         Assert.Equal(["buildTransitive", "buildTransitive", "tools\\net8.0", "tools\\net8.0", "tools\\net8.0"], targets);
     }
 
     [Fact]
-    public void PackNuGetIncludesPresentationBuildTasksAtExpectedPath()
+    public void PackNuGetContainsBothFrameworksAndIsolatesNativeAssets()
     {
         var stagingDirectory = CreateStagingDirectory();
-        foreach (var rid in new[] { "win-x64", "win-x86" })
+        StageBuildTools(stagingDirectory);
+        foreach (var framework in new[] { "net6.0", "net8.0" })
         {
-            Directory.CreateDirectory(Path.Join(stagingDirectory, "runtimes", rid, "native"));
+            File.WriteAllText(Path.Join(stagingDirectory, framework, "ref", framework, "WindowsBase.dll"), framework);
+            foreach (var rid in new[] { "win-x64", "win-x86" })
+            {
+                var runtimeDir = Path.Join(stagingDirectory, framework, "runtimes", rid);
+                File.WriteAllText(Path.Join(runtimeDir, "lib", framework, "DirectWriteForwarder.dll"), $"{framework}/{rid}");
+                File.WriteAllText(Path.Join(runtimeDir, "native", "wpfgfx_cor3.dll"), $"{framework}/{rid}");
+                File.WriteAllText(Path.Join(runtimeDir, "native", "PresentationNative_cor3.dll"), $"{framework}/{rid}");
+            }
         }
-
-        var toolsDirectory = Path.Join(stagingDirectory, "tools", "net8.0");
-        Directory.CreateDirectory(toolsDirectory);
-        File.WriteAllText(Path.Join(toolsDirectory, "PresentationBuildTasks.dll"), "build-tasks");
-        File.WriteAllText(Path.Join(toolsDirectory, "PresentationBuildTasks.deps.json"), "{}");
-        File.WriteAllText(Path.Join(toolsDirectory, "System.Reflection.MetadataLoadContext.dll"), "metadata-load-context");
-        NuGetPackageService.GenerateBuildTransitiveFiles(stagingDirectory);
 
         var readmePath = Path.Join(Path.GetTempPath(), $"builder-readme-{Guid.NewGuid():N}.md");
         File.WriteAllText(readmePath, "# Package README");
@@ -134,6 +148,116 @@ public sealed class NuGetPackageServiceTests
         var entries = archive.Entries.Select(entry => entry.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         Assert.Contains("tools/net8.0/PresentationBuildTasks.dll", entries);
+        Assert.Equal(
+            ["runtimes/win-x64/native/wpfgfx_cor3.dll", "runtimes/win-x86/native/wpfgfx_cor3.dll"],
+            archive.Entries.Select(entry => entry.FullName)
+                .Where(path => path.EndsWith("/wpfgfx_cor3.dll", StringComparison.OrdinalIgnoreCase))
+                .Order(StringComparer.Ordinal));
+        foreach (var rid in new[] { "win-x64", "win-x86" })
+        {
+            var mil = Assert.Single(archive.Entries, entry => entry.FullName == $"runtimes/{rid}/native/wpfgfx_cor3.dll");
+            using var reader = new StreamReader(mil.Open());
+            Assert.Equal($"net8.0/{rid}", reader.ReadToEnd());
+        }
+        foreach (var framework in new[] { "net6.0", "net8.0" })
+        {
+            Assert.Contains($"ref/{framework}/WindowsBase.dll", entries);
+            foreach (var rid in new[] { "win-x64", "win-x86" })
+            {
+                Assert.Contains($"runtimes/{rid}/lib/{framework}/DirectWriteForwarder.dll", entries);
+                var entry = Assert.Single(archive.Entries, entry => entry.FullName == $"native/{framework}/{rid}/PresentationNative_cor3.dll");
+                using var reader = new StreamReader(entry.Open());
+                Assert.Equal($"{framework}/{rid}", reader.ReadToEnd());
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("build", "win-x86")]
+    [InlineData("build", "win-x64")]
+    [InlineData("publish", "win-x86")]
+    [InlineData("publish", "win-x64")]
+    public async Task SdkKeepsPackageMilInOutputAndDepsDespiteInboxConflictAsync(string command, string rid)
+    {
+        var stagingDirectory = CreateStagingDirectory();
+        StageBuildTools(stagingDirectory);
+        const string mil = "wpfgfx_cor3.dll";
+        var milSource = Path.Join(stagingDirectory, "net8.0", "runtimes", rid, "native", mil);
+        File.Copy(Path.Join(Environment.SystemDirectory, "kernel32.dll"), milSource);
+        foreach (var assetFramework in new[] { "net6.0", "net8.0" })
+        {
+            File.WriteAllText(Path.Join(stagingDirectory, assetFramework, "runtimes", rid, "lib", assetFramework, "ijwhost.dll"), "host");
+        }
+        var readmePath = Path.Join(stagingDirectory, "source.md");
+        File.WriteAllText(readmePath, "# Package README");
+        var feed = Path.Join(stagingDirectory, "feed");
+        NuGetPackageService.PackNuGet(NuGetPackageService.GenerateNuspec(stagingDirectory, "1.2.3", [], readmePath), feed);
+
+        var consumer = Directory.CreateDirectory(Path.Join(stagingDirectory, "consumer")).FullName;
+        File.WriteAllText(Path.Join(consumer, "global.json"), """
+            { "sdk": { "version": "9.0.100", "rollForward": "latestMajor", "allowPrerelease": false } }
+            """);
+        var manifest = Path.Join(consumer, "inbox.txt");
+        File.WriteAllLines(manifest, ["wpfgfx_cor3.dll|Microsoft.WindowsDesktop.App.Ref||99.0.0.0", "unrelated.dll|Microsoft.WindowsDesktop.App.Ref||99.0.0.0"]);
+        var project = Path.Join(consumer, "Probe.csproj");
+        File.WriteAllText(project, $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net9.0-windows</TargetFramework>
+                <RuntimeIdentifier>{{rid}}</RuntimeIdentifier>
+                <SelfContained>false</SelfContained>
+                <UseAppHost>false</UseAppHost>
+                <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="{{PackageMetadata.Id}}" Version="1.2.3" />
+                <PackageConflictPlatformManifests Include="{{manifest}}" />
+              </ItemGroup>
+            </Project>
+            """);
+        File.WriteAllText(Path.Join(consumer, "Probe.cs"), "internal sealed class Probe { }");
+
+        var output = Path.Join(consumer, "output");
+        var result = await ProcessRunner.RunAsync(new ProcessRunOptions(
+            "dotnet", consumer, command, project, "--output", output, "--source", feed, "-p:RestorePackagesPath=" + Path.Join(consumer, "packages"), "-p:NuGetAudit=false", "-nologo")
+        {
+            Timeout = TimeSpan.FromMinutes(1),
+            EnvironmentVariables = new Dictionary<string, string?>
+            {
+                ["MSBuildSDKsPath"] = null,
+                ["MSBUILD_EXE_PATH"] = null,
+                ["DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR"] = null,
+            },
+        });
+        Assert.True(result.ExitCode == 0, $"{result.StandardOutput}{Environment.NewLine}{result.StandardError}");
+        using var deps = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Path.Join(output, "Probe.deps.json")));
+        var activeTarget = deps.RootElement.GetProperty("runtimeTarget").GetProperty("name").GetString()!;
+        var nativeAssets = deps.RootElement.GetProperty("targets").GetProperty(activeTarget)
+            .GetProperty($"{PackageMetadata.Id}/1.2.3").GetProperty("native");
+
+        Assert.True(nativeAssets.TryGetProperty($"runtimes/{rid}/native/{mil}", out _));
+        Assert.Equal(File.ReadAllBytes(milSource), File.ReadAllBytes(Path.Join(output, mil)));
+        var filteredManifest = Assert.Single(Directory.EnumerateFiles(Path.Join(consumer, "obj"), "WpfLab.PlatformManifest.txt", SearchOption.AllDirectories));
+        var manifestLines = File.ReadAllLines(filteredManifest);
+        Assert.Contains("unrelated.dll|Microsoft.WindowsDesktop.App.Ref||99.0.0.0", manifestLines);
+        Assert.DoesNotContain(manifestLines, line => line.StartsWith(mil + "|", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void GenerateNuspecDeclaresDependenciesForBothAssetFrameworks()
+    {
+        var stagingDirectory = CreateStagingDirectory();
+        var readmePath = Path.Join(stagingDirectory, "source.md");
+        File.WriteAllText(readmePath, "# Package README");
+
+        var nuspecPath = NuGetPackageService.GenerateNuspec(stagingDirectory, "1.2.3", [new("System.IO.Packaging", "8.0.0")], readmePath);
+        XNamespace ns = "http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd";
+        var dependencies = XDocument.Load(nuspecPath).Descendants(ns + "dependency")
+            .Select(item => ((string?)item.Parent?.Attribute("targetFramework"), (string?)item.Attribute("id"), (string?)item.Attribute("version")));
+
+        Assert.Equal(
+            [("net6.0", "System.IO.Packaging", "[8.0.0, )"), ("net8.0", "System.IO.Packaging", "[8.0.0, )")],
+            dependencies);
     }
 
     [Fact]
@@ -159,7 +283,7 @@ public sealed class NuGetPackageServiceTests
             Path.Join(stagingDirectory, "buildTransitive", $"{PackageMetadata.Id}.targets"));
 
         Assert.Contains(
-            "Condition=\"'$(_DotNetCampusWpfRuntimeIdentifier)' == '' And ('$(PlatformTarget)' == 'x64' Or '$(Platform)' == 'x64')\">win-x64",
+            "Condition=\"'$(RuntimeIdentifier)' == '' And '$(_DotNetCampusWpfRuntimeIdentifier)' == '' And ('$(PlatformTarget)' == 'x64' Or '$(Platform)' == 'x64')\">win-x64",
             targetsContent,
             StringComparison.Ordinal);
     }
@@ -174,7 +298,7 @@ public sealed class NuGetPackageServiceTests
             Path.Join(stagingDirectory, "buildTransitive", $"{PackageMetadata.Id}.targets"));
 
         Assert.Contains(
-            "Condition=\"'$(_DotNetCampusWpfRuntimeIdentifier)' == '' And '$(NETCoreSdkRuntimeIdentifier)' == 'win-x64'\">win-x64",
+            "Condition=\"'$(RuntimeIdentifier)' == '' And '$(_DotNetCampusWpfRuntimeIdentifier)' == '' And '$(NETCoreSdkRuntimeIdentifier)' == 'win-x64'\">win-x64",
             targetsContent,
             StringComparison.Ordinal);
     }
@@ -207,10 +331,6 @@ public sealed class NuGetPackageServiceTests
             "BeforeTargets=\"MarkupCompilePass1;GenerateTemporaryTargetAssembly;CoreCompile\"",
             targetsContent,
             StringComparison.Ordinal);
-        Assert.Contains(
-            @"<_DotNetCampusWpfReplacementDll Include=""$(MSBuildThisFileDirectory)..\runtimes\win-x64\lib\net8.0\*.dll"" />",
-            targetsContent,
-            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -231,6 +351,10 @@ public sealed class NuGetPackageServiceTests
         var targetsPath = Path.Join(stagingDirectory, "buildTransitive", $"{PackageMetadata.Id}.targets");
         var projectContent = $$"""
             <Project>
+              <PropertyGroup>
+                <TargetFramework>net9.0-windows</TargetFramework>
+                <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+              </PropertyGroup>
               <Import Project="{{targetsPath}}" />
               <Target Name="ResolveReferences">
                 <ItemGroup>
@@ -292,7 +416,7 @@ public sealed class NuGetPackageServiceTests
             Path.Join(stagingDirectory, "buildTransitive", $"{PackageMetadata.Id}.targets"));
 
         Assert.Contains(
-            @"runtimes\$(_DotNetCampusWpfRuntimeIdentifier)\native\*.dll",
+            @"native\$(_DotNetCampusWpfAssetFramework)\$(_DotNetCampusWpfRuntimeIdentifier)",
             targetsContent,
             StringComparison.Ordinal);
     }
@@ -311,7 +435,7 @@ public sealed class NuGetPackageServiceTests
             targetsContent,
             StringComparison.Ordinal);
         Assert.Contains(
-            @"<HintPath>$(MSBuildThisFileDirectory)..\runtimes\$(_DotNetCampusWpfRuntimeIdentifier)\lib\net8.0\DirectWriteForwarder.dll</HintPath>",
+            @"<HintPath>$(_DotNetCampusWpfRuntimeLib)\DirectWriteForwarder.dll</HintPath>",
             targetsContent,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -356,15 +480,15 @@ public sealed class NuGetPackageServiceTests
             Path.Join(stagingDirectory, "buildTransitive", $"{PackageMetadata.Id}.targets"));
 
         Assert.Contains(
-            "Condition=\"'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ijwhost.dll'\"",
+            @"<_DotNetCampusWpfNativeDll Include=""$(_DotNetCampusWpfRuntimeLib)\ijwhost.dll"" />",
             targetsContent,
             StringComparison.Ordinal);
         Assert.Contains(
-            @"<ResolvedFileToPublish Remove=""@(_DotNetCampusIjwHostPublishAsset)"" />",
+            @"<ResolvedFileToPublish Remove=""@(_DotNetCampusWpfNativePublishAsset)"" MatchOnMetadata=""RelativePath"" />",
             targetsContent,
             StringComparison.Ordinal);
         Assert.Contains(
-            @"runtimes\$(_DotNetCampusWpfRuntimeIdentifier)\lib\net8.0\ijwhost.dll",
+            @"Exclude=""$(_DotNetCampusWpfNativeDir)\ijwhost.dll;$(_DotNetCampusWpfNativeDir)\wpfgfx_cor3.dll"" />",
             targetsContent,
             StringComparison.Ordinal);
     }
@@ -430,28 +554,24 @@ public sealed class NuGetPackageServiceTests
     }
 
     [Fact]
-    public void GenerateSymbolNuspecIncludesMultiplePdbFilesWithRuntimePaths()
+    public void PackSymbolNuGetIncludesPortablePdbsAtMatchingRuntimePaths()
     {
         var stagingDirectory = CreateStagingDirectory();
         WritePortablePdb(stagingDirectory, "win-x64", "PresentationCore.pdb");
-        WritePortablePdb(stagingDirectory, "win-x64", "PresentationFramework.pdb");
-        WritePortablePdb(stagingDirectory, "win-x86", "PresentationCore.pdb");
-
+        WritePortablePdb(stagingDirectory, "win-x86", "PresentationCore.pdb", "net6.0");
+        WriteWindowsPdb(stagingDirectory, "win-x86", "DirectWriteForwarder.pdb", "net6.0");
         var nuspecPath = NuGetPackageService.GenerateSymbolNuspec(stagingDirectory, "1.2.3");
-        var document = XDocument.Load(nuspecPath);
-        XNamespace ns = "http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd";
-        var targets = document.Descendants(ns + "file")
-            .Select(element => element.Attribute("target")?.Value
-                ?? throw new InvalidDataException("Symbol file target is missing"))
-            .ToArray();
+        var outputDirectory = Path.Join(stagingDirectory, "packages");
+
+        var packagePath = NuGetPackageService.PackSymbolNuGet(nuspecPath, outputDirectory);
+        using var archive = ZipFile.OpenRead(packagePath);
+        var pdbs = archive.Entries.Select(entry => entry.FullName)
+            .Where(path => path.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase))
+            .Order(StringComparer.Ordinal);
 
         Assert.Equal(
-            [
-                @"runtimes\win-x64\lib\net8.0\PresentationCore.pdb",
-                @"runtimes\win-x64\lib\net8.0\PresentationFramework.pdb",
-                @"runtimes\win-x86\lib\net8.0\PresentationCore.pdb",
-            ],
-            targets);
+            ["runtimes/win-x64/lib/net8.0/PresentationCore.pdb", "runtimes/win-x86/lib/net6.0/PresentationCore.pdb"],
+            pdbs);
     }
 
     [Fact]
@@ -483,7 +603,7 @@ public sealed class NuGetPackageServiceTests
                 ?? throw new InvalidDataException("Symbol file target is missing"))
             .ToArray();
 
-        Assert.Equal([@"runtimes\win-x64\lib\net8.0\Portable.pdb"], targets);
+        Assert.Equal([@"runtimes\win-x64\lib\net8.0"], targets);
     }
 
     [Fact]
@@ -501,7 +621,7 @@ public sealed class NuGetPackageServiceTests
     {
         var stagingDirectory = CreateStagingDirectory();
         WritePortablePdb(stagingDirectory, "win-x64", "PresentationCore.pdb");
-        WriteWindowsPdb(stagingDirectory, "win-x86", "PresentationCore.pdb");
+        WriteWindowsPdb(stagingDirectory, "win-x86", "PresentationCore.pdb", "net6.0");
         var outputDirectory = Path.Join(Path.GetTempPath(), $"builder-symbol-output-{Guid.NewGuid():N}");
 
         var archivePath = NuGetPackageService.CreateAllSymbolsArchive(stagingDirectory, "1.2.3", outputDirectory);
@@ -510,30 +630,83 @@ public sealed class NuGetPackageServiceTests
 
         Assert.Equal(
             [
-                "runtimes/win-x64/lib/net8.0/PresentationCore.pdb",
-                "runtimes/win-x86/lib/net8.0/PresentationCore.pdb",
+                "net6.0/runtimes/win-x86/lib/net6.0/PresentationCore.pdb",
+                "net8.0/runtimes/win-x64/lib/net8.0/PresentationCore.pdb",
             ],
             entries);
+    }
+
+    [Theory]
+    [InlineData("net6.0", "win-x86")]
+    [InlineData("net8.0", "win-x64")]
+    public void ValidatePackageAssetsRejectsMissingFrameworkSpecificNativeDll(string framework, string rid)
+    {
+        var stagingDirectory = CreateStagingDirectory();
+        StageBuildTools(stagingDirectory);
+        var coreDlls = new[] { "WindowsBase.dll", "PresentationCore.dll", "PresentationFramework.dll" };
+        foreach (var tfm in new[] { "net6.0", "net8.0" })
+        {
+            foreach (var dll in coreDlls)
+            {
+                File.WriteAllText(Path.Join(stagingDirectory, tfm, "ref", tfm, dll), dll);
+            }
+
+            foreach (var runtimeIdentifier in new[] { "win-x64", "win-x86" })
+            {
+                var runtimeDirectory = Path.Join(stagingDirectory, tfm, "runtimes", runtimeIdentifier);
+                foreach (var dll in coreDlls.Concat(["DirectWriteForwarder.dll", "ijwhost.dll"]))
+                {
+                    File.WriteAllText(Path.Join(runtimeDirectory, "lib", tfm, dll), dll);
+                }
+
+                foreach (var dll in new[] { "ijwhost.dll", "PenImc_cor3.dll", "PresentationNative_cor3.dll", "wpfgfx_cor3.dll" })
+                {
+                    File.WriteAllText(Path.Join(runtimeDirectory, "native", dll), dll);
+                }
+            }
+        }
+
+        var missingDll = Path.Join(stagingDirectory, framework, "runtimes", rid, "native", "wpfgfx_cor3.dll");
+        File.Delete(missingDll);
+
+        var error = Assert.Throws<InvalidOperationException>(() => NuGetPackageService.ValidatePackageAssets(stagingDirectory));
+
+        Assert.Contains(missingDll, error.Message, StringComparison.Ordinal);
+    }
+
+    private static void StageBuildTools(string stagingDirectory)
+    {
+        var toolsDirectory = Path.Join(stagingDirectory, "tools", "net8.0");
+        Directory.CreateDirectory(toolsDirectory);
+        File.WriteAllText(Path.Join(toolsDirectory, "PresentationBuildTasks.dll"), "build-tasks");
+        File.WriteAllText(Path.Join(toolsDirectory, "PresentationBuildTasks.deps.json"), "{}");
+        File.WriteAllText(Path.Join(toolsDirectory, "System.Reflection.MetadataLoadContext.dll"), "metadata-load-context");
+        NuGetPackageService.GenerateBuildTransitiveFiles(stagingDirectory);
     }
 
     private static string CreateStagingDirectory()
     {
         var stagingDirectory = Path.Join(Path.GetTempPath(), $"builder-symbol-tests-{Guid.NewGuid():N}");
-        foreach (var rid in new[] { "win-x64", "win-x86" })
+        foreach (var framework in new[] { "net6.0", "net8.0" })
         {
-            Directory.CreateDirectory(Path.Join(stagingDirectory, "runtimes", rid, "lib", "net8.0"));
+            Directory.CreateDirectory(Path.Join(stagingDirectory, framework, "ref", framework));
+            foreach (var rid in new[] { "win-x64", "win-x86" })
+            {
+                Directory.CreateDirectory(Path.Join(stagingDirectory, framework, "runtimes", rid, "lib", framework));
+                Directory.CreateDirectory(Path.Join(stagingDirectory, framework, "runtimes", rid, "native"));
+            }
         }
 
         return stagingDirectory;
     }
 
-    private static void WritePortablePdb(string stagingDirectory, string rid, string fileName) =>
+    private static void WritePortablePdb(string stagingDirectory, string rid, string fileName, string framework = "net8.0") =>
         File.WriteAllBytes(
-            Path.Join(stagingDirectory, "runtimes", rid, "lib", "net8.0", fileName),
+            Path.Join(stagingDirectory, framework, "runtimes", rid, "lib", framework, fileName),
             "BSJBportable"u8.ToArray());
 
-    private static void WriteWindowsPdb(string stagingDirectory, string rid, string fileName) =>
+    private static void WriteWindowsPdb(string stagingDirectory, string rid, string fileName, string framework = "net8.0") =>
         File.WriteAllBytes(
-            Path.Join(stagingDirectory, "runtimes", rid, "lib", "net8.0", fileName),
+            Path.Join(stagingDirectory, framework, "runtimes", rid, "lib", framework, fileName),
             "Microsoft C/C++ MSF 7.00"u8.ToArray());
 }

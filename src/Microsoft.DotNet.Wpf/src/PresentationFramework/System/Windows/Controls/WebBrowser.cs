@@ -652,7 +652,10 @@ namespace System.Windows.Controls
             {
                 if (_axIWebBrowser2 == null)
                 {
-                    ObjectDisposedException.ThrowIf(IsDisposed, this);
+                    if (IsDisposed)
+                    {
+                        throw new ObjectDisposedException(GetType().FullName);
+                    }
 
                     //This should call AttachInterfaces which will set this member variable
                     //We don't want to force the state to InPlaceActive yet since we don't

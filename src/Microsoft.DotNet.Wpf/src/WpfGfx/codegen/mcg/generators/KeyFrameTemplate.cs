@@ -202,8 +202,15 @@ namespace MS.Internal.MilCodeGen.ResourceModel
                                     [[instance.TypeName]] baseValue, 
                                     double keyFrameProgress)
                                 {
+                                    #if NET8_0_OR_GREATER
                                     ArgumentOutOfRangeException.ThrowIfNegative(keyFrameProgress);
                                     ArgumentOutOfRangeException.ThrowIfGreaterThan(keyFrameProgress, 1.0);
+                                    #else
+                                    if (double.IsNegative(keyFrameProgress) || keyFrameProgress > 1.0)
+                                    {
+                                        throw new System.ArgumentOutOfRangeException(nameof(keyFrameProgress), keyFrameProgress, null);
+                                    }
+                                    #endif
                                     
                                     return InterpolateValueCore(baseValue, keyFrameProgress);
                                 }

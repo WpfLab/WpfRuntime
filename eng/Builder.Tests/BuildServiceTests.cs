@@ -6,7 +6,7 @@ namespace WpfReorganize.Builder.Tests;
 public sealed class BuildServiceTests
 {
     [Fact]
-    public void PresentationBuildTasksProjectTargetsNet472AndNet80()
+    public void PresentationBuildTasksProjectTargetsNet472AndSelectedRuntimeFramework()
     {
         var repositoryRoot = FindRepositoryRoot();
         var projectPath = Path.Join(
@@ -21,7 +21,7 @@ public sealed class BuildServiceTests
             .Single(element => element.Name.LocalName == "TargetFrameworks")
             .Value;
 
-        Assert.Equal("net472;net8.0", targetFrameworks);
+        Assert.Equal("net472;$(WpfRuntimeTargetFramework)", targetFrameworks);
     }
 
     [Fact]
@@ -225,8 +225,12 @@ public sealed class BuildServiceTests
             Path.Join(publishDirectory, "PackageProbe.deps.json"),
             """
             {
+              "runtimeTarget": { "name": ".NETCoreApp,Version=v8.0/win-x64" },
               "targets": {
                 ".NETCoreApp,Version=v8.0/win-x64": {
+                  "WpfLab.WpfRuntime/1.0.0": {
+                    "native": { "runtimes/win-x64/native/wpfgfx_cor3.dll": {} }
+                  },
                   "DirectWriteForwarder/0.0.0.0": {
                     "runtime": {
                       "DirectWriteForwarder.dll": {
@@ -302,6 +306,92 @@ public sealed class BuildServiceTests
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("net6.0")]
+    [InlineData("net8.0")]
+    public void RuntimeBuildPassesSelectedFrameworkToMSBuild(string framework)
+    {
+        var arguments = BuildService.GetRuntimeBuildArguments("WindowsBase.csproj", "x64", "build.log", framework);
+
+        Assert.Contains($"/p:WpfRuntimeTargetFramework={framework} ", arguments, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RuntimeBuildDefaultsToNet80()
+    {
+        var arguments = BuildService.GetRuntimeBuildArguments("WindowsBase.csproj", "x64", "build.log");
+
+        Assert.Contains("/p:WpfRuntimeTargetFramework=net8.0", arguments, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("net6.0", "6.0.36")]
+    [InlineData("net8.0", "8.0.6")]
+    public void PackagePathsAreSelectedByFramework(string framework, string version)
+    {
+        var paths = new Dictionary<string, string>
+        {
+            ["net6.0/ref"] = "6.0.36",
+            ["net8.0/ref"] = "8.0.6",
+            ["ref"] = "unqualified",
+        };
+
+        var selected = WpfRuntimeDefinition.GetPackagePathsForFramework(paths, framework);
+
+        Assert.Equal(new KeyValuePair<string, string>("ref", version), Assert.Single(selected));
+    }
+
+    [Theory]
+    [InlineData("net6.0")]
+    [InlineData("net8.0")]
+    public void ReferenceCollectionUsesOnlyTheRequestedFramework(string framework)
+    {
+        var artifactsDir = Path.Join(Path.GetTempPath(), $"builder-artifacts-{Guid.NewGuid():N}");
+        var releaseDir = Path.Join(artifactsDir, "bin", "WindowsBase-ref", "x64", "Release");
+        CreateAssemblyFile(Path.Join(releaseDir, "net6.0", "WindowsBase.dll"));
+        CreateAssemblyFile(Path.Join(releaseDir, "net8.0", "WindowsBase.dll"));
+
+        var collected = AssemblyCollector.CollectReferenceDlls(FindRepositoryRoot(), artifactsDir, framework);
+
+        Assert.Equal(Path.Join(releaseDir, framework, "WindowsBase.dll"), collected["WindowsBase.dll"]);
+    }
+
+    [Fact]
+    public void RuntimeCollectionDoesNotFallBackToAnotherManagedFrameworkOrPlatform()
+    {
+        var artifactsDir = Path.Join(Path.GetTempPath(), $"builder-artifacts-{Guid.NewGuid():N}");
+        var projectDir = Path.Join(artifactsDir, "bin", "WindowsBase");
+        CreateAssemblyFile(Path.Join(projectDir, "x64", "Release", "net6.0", "WindowsBase.dll"));
+        CreateAssemblyFile(Path.Join(projectDir, "x86", "Release", "net8.0", "WindowsBase.dll"));
+        CreateAssemblyFile(Path.Join(projectDir, "x86", "Release", "WindowsBase.dll"));
+
+        var collected = AssemblyCollector.CollectRuntimeDlls(FindRepositoryRoot(), artifactsDir, "x86", "net6.0");
+
+        Assert.Empty(collected);
+    }
+
+    [Theory]
+    [InlineData("x64", "x64")]
+    [InlineData("x86", "Win32")]
+    public void RuntimeCollectionPrefersTheFrameworkSpecificCppCliOutput(string platform, string outputPlatform)
+    {
+        var artifactsDir = Path.Join(Path.GetTempPath(), $"builder-artifacts-{Guid.NewGuid():N}");
+        var projectDir = Path.Join(artifactsDir, "bin", "DirectWriteForwarder");
+        var expected = Path.Join(projectDir, outputPlatform, "Release", "net6.0", "DirectWriteForwarder.dll");
+        CreateAssemblyFile(expected);
+        CreateAssemblyFile(Path.Join(projectDir, platform, "Release", "DirectWriteForwarder.dll"));
+
+        var collected = AssemblyCollector.CollectRuntimeDlls(FindRepositoryRoot(), artifactsDir, platform, "net6.0");
+
+        Assert.Equal(expected, collected["DirectWriteForwarder.dll"]);
+    }
+
+    private static void CreateAssemblyFile(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, []);
+    }
+
     [Fact]
     public void RuntimeAssemblyVersionUsesAppLocalIsolationIdentity()
     {
@@ -326,12 +416,14 @@ public sealed class BuildServiceTests
     }
 
     [Theory]
-    [InlineData("x64", "net472")]
-    [InlineData("x64", "net8.0")]
-    [InlineData("x86", "net472")]
+    [InlineData("x64", "net472", "net8.0")]
+    [InlineData("x64", "net6.0", "net6.0")]
+    [InlineData("x64", "net8.0", "net8.0")]
+    [InlineData("x86", "net472", "net8.0")]
     public void PresentationBuildTasksUsesSupportedHostPlatformAndExplicitTargetFramework(
         string outputPlatform,
-        string targetFramework)
+        string targetFramework,
+        string runtimeFramework)
     {
         var arguments = BuildService.GetPresentationBuildTasksBuildArguments(
             "PresentationBuildTasks.csproj",
@@ -340,7 +432,7 @@ public sealed class BuildServiceTests
             "build.log");
 
         Assert.Contains(
-            $"/p:Configuration=Release /p:Platform=x64 /p:WpfNativePlatform={outputPlatform} /p:TargetFramework={targetFramework}",
+            $"/p:Configuration=Release /p:Platform=x64 /p:WpfNativePlatform={outputPlatform} /p:TargetFramework={targetFramework} /p:WpfRuntimeTargetFramework={runtimeFramework}",
             arguments,
             StringComparison.Ordinal);
     }

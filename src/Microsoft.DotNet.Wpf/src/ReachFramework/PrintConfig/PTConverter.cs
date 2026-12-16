@@ -80,8 +80,10 @@ namespace System.Printing.Interop
             ArgumentNullException.ThrowIfNull(deviceName);
 
             // Check if we can support the schema version client has requested
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(clientPrintSchemaVersion, MaxPrintSchemaVersion);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clientPrintSchemaVersion);
+            if (clientPrintSchemaVersion > MaxPrintSchemaVersion || clientPrintSchemaVersion <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(clientPrintSchemaVersion), clientPrintSchemaVersion, null);
+            }
 
             // Instantiate the provider object this converter instance will use.
             // PTProvider constructor throws exception if it fails for any reason.
@@ -158,7 +160,7 @@ namespace System.Printing.Interop
         public PrintTicket ConvertDevModeToPrintTicket(byte[]           devMode,
                                                        PrintTicketScope scope)
         {
-            ObjectDisposedException.ThrowIf(_disposed, typeof(PrintTicketConverter));
+            CheckDisposed();
 
             //Check to insure that the PrintTicketConverter is being called from the same thread that instantiated it
             VerifyAccess();
@@ -222,7 +224,7 @@ namespace System.Printing.Interop
                                                   BaseDevModeType  baseType,
                                                   PrintTicketScope scope)
         {
-            ObjectDisposedException.ThrowIf(_disposed, typeof(PrintTicketConverter));
+            CheckDisposed();
 
             //Check to insure that the PrintTicketConverter is being called from the same thread that instantiated it
             VerifyAccess();
@@ -231,6 +233,14 @@ namespace System.Printing.Interop
         }
 
         #endregion Public Methods
+
+        private void CheckDisposed()
+        {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(typeof(PrintTicketConverter).FullName);
+            }
+        }
 
         #region Internal Methods
 

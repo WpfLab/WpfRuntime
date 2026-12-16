@@ -31,12 +31,23 @@
 
   <!--
     Resolve WinForms references (Accessibility, System.Windows.Forms, etc.)
-    via a target instead of a top-level ItemGroup so that the inline task in
-    Directory.Build.props has already set $(WpfWindowsDesktopReferencePath).
+    in a target instead of a top-level ItemGroup so that the SDK and NuGet
+    paths are available when selecting the WindowsDesktop reference pack
+    for the current target framework.
   -->
   <Target Name="AddWindowsDesktopReferences"
           BeforeTargets="ResolveAssemblyReferences"
-          Condition="'$(WpfWindowsDesktopReferencePath)' != '' and '@(MicrosoftPrivateWinFormsReference)' != ''">
+          Condition="'@(MicrosoftPrivateWinFormsReference)' != ''">
+    <PropertyGroup Condition="'$(WpfWindowsDesktopReferencePath)' == ''">
+      <_WpfSdkDesktopRefPath>$(NetCoreTargetingPackRoot)\$(_WpfDesktopRefPackSubpath)</_WpfSdkDesktopRefPath>
+      <_WpfInstalledDesktopRefPath>$(ProgramW6432)\dotnet\packs\$(_WpfDesktopRefPackSubpath)</_WpfInstalledDesktopRefPath>
+      <_WpfNuGetDesktopRefPath>$(NuGetPackageRoot)microsoft.windowsdesktop.app.ref\$(WpfRuntimeFrameworkVersion)\ref\$(WpfRuntimeTargetFramework)\</_WpfNuGetDesktopRefPath>
+      <WpfWindowsDesktopReferencePath Condition="'$(NetCoreTargetingPackRoot)' != '' And Exists('$(_WpfSdkDesktopRefPath)Accessibility.dll')">$(_WpfSdkDesktopRefPath)</WpfWindowsDesktopReferencePath>
+      <WpfWindowsDesktopReferencePath Condition="'$(WpfWindowsDesktopReferencePath)' == '' And Exists('$(_WpfInstalledDesktopRefPath)Accessibility.dll')">$(_WpfInstalledDesktopRefPath)</WpfWindowsDesktopReferencePath>
+      <WpfWindowsDesktopReferencePath Condition="'$(WpfWindowsDesktopReferencePath)' == '' And Exists('$(_WpfNuGetDesktopRefPath)Accessibility.dll')">$(_WpfNuGetDesktopRefPath)</WpfWindowsDesktopReferencePath>
+    </PropertyGroup>
+    <Error Condition="'$(WpfWindowsDesktopReferencePath)' == ''"
+           Text="Install Microsoft.WindowsDesktop.App.Ref $(WpfRuntimeFrameworkVersion) for $(WpfRuntimeTargetFramework), or set WpfWindowsDesktopReferencePath to its reference directory." />
     <ItemGroup>
       <Reference Include="@(MicrosoftPrivateWinFormsReference->'$(WpfWindowsDesktopReferencePath)%(Identity).dll')"
                  Private="false">

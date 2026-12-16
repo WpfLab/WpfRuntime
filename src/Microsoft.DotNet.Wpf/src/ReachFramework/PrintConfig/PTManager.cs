@@ -216,8 +216,10 @@ namespace System.Printing
             ArgumentNullException.ThrowIfNull(deviceName);
 
             // Check if we can support the schema version client has requested
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clientPrintSchemaVersion);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(clientPrintSchemaVersion, MaxPrintSchemaVersion);
+            if (clientPrintSchemaVersion <= 0 || clientPrintSchemaVersion > MaxPrintSchemaVersion)
+            {
+                throw new ArgumentOutOfRangeException(nameof(clientPrintSchemaVersion), clientPrintSchemaVersion, null);
+            }
 
             // Instantiate a new PTProvider instance. PTProvider constructor throws exception if it fails for any reason.
             _ptProvider = PTProviderBase.Create(deviceName,
@@ -294,7 +296,7 @@ namespace System.Printing
         {
             Toolbox.EmitEvent(EventTrace.Event.WClientDRXGetPrintCapStart);
 
-            ObjectDisposedException.ThrowIf(_disposed, typeof(PrintTicketManager));
+            CheckDisposed();
 
             MemoryStream ptStream = null;
 
@@ -371,7 +373,7 @@ namespace System.Printing
                                                             PrintTicket      deltaPrintTicket,
                                                             PrintTicketScope scope)
         {
-            ObjectDisposedException.ThrowIf(_disposed, typeof(PrintTicketManager));
+            CheckDisposed();
 
             // Base PrintTicket is required. Delta PrintTicket is optional.
             ArgumentNullException.ThrowIfNull(basePrintTicket);
@@ -409,7 +411,7 @@ namespace System.Printing
         /// <returns>The converted PrintTicket object.</returns>
         public PrintTicket ConvertDevModeToPrintTicket(byte[] devMode)
         {
-            ObjectDisposedException.ThrowIf(_disposed, typeof(PrintTicketManager));
+            CheckDisposed();
 
             return PrintTicketConverter.InternalConvertDevModeToPrintTicket(_ptProvider,
                                                                             devMode,
@@ -425,7 +427,7 @@ namespace System.Printing
         public byte[] ConvertPrintTicketToDevMode(PrintTicket printTicket,
                                                   BaseDevModeType baseType)
         {
-            ObjectDisposedException.ThrowIf(_disposed, typeof(PrintTicketManager));
+            CheckDisposed();
 
             return PrintTicketConverter.InternalConvertPrintTicketToDevMode(_ptProvider,
                                                                             printTicket,
@@ -434,6 +436,14 @@ namespace System.Printing
         }
 
         #endregion Public Methods
+
+        private void CheckDisposed()
+        {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(typeof(PrintTicketManager).FullName);
+            }
+        }
 
         #region Dispose Pattern
         /// <summary>

@@ -2,9 +2,11 @@
   <Import Project="$(MSBuildThisFileDirectory)Versions.props"
 		  Condition="'$(SystemConfigurationConfigurationManagerPackageVersion)' == '' And Exists('$(MSBuildThisFileDirectory)Versions.props')" />
 
+  <Import Project="$(MSBuildThisFileDirectory)WpfRuntimeTargetFramework.props" Condition="'$(_WpfRuntimeTargetFrameworkImported)' != 'true'" />
+
   <PropertyGroup>
-	<RepoWpfTargetFramework>net8.0</RepoWpfTargetFramework>
-	<RepoWpfWindowsDesktopRuntimeVersion>8.0.6</RepoWpfWindowsDesktopRuntimeVersion>
+	<RepoWpfTargetFramework>$(WpfRuntimeTargetFramework)</RepoWpfTargetFramework>
+	<RepoWpfWindowsDesktopRuntimeVersion>$(WpfRuntimeFrameworkVersion)</RepoWpfWindowsDesktopRuntimeVersion>
   </PropertyGroup>
 
   <ItemGroup>

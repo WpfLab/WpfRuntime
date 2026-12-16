@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,6 +15,18 @@ namespace PackageTestApp;
 public partial class MainWindow : Window
 {
     private static readonly Version ExpectedWpfAssemblyVersion = new(42, 42, 42, 42424);
+#if NET6_0
+    private const int ExpectedRuntimeMajor = 6;
+    private const string ExpectedWpfFramework = ".NETCoreApp,Version=v6.0";
+#elif NET8_0
+    private const int ExpectedRuntimeMajor = 8;
+    private const string ExpectedWpfFramework = ".NETCoreApp,Version=v8.0";
+#elif NET9_0
+    private const int ExpectedRuntimeMajor = 9;
+    private const string ExpectedWpfFramework = ".NETCoreApp,Version=v8.0";
+#else
+#error The probe must declare the expected runtime and WPF asset framework.
+#endif
 
     public MainWindow()
     {
@@ -30,13 +44,15 @@ public partial class MainWindow : Window
         try
         {
             ValidateRuntimeVersion();
+            ValidateLoadedMil();
             ValidateWpfAssembly(typeof(DependencyObject).Assembly, "WindowsBase.dll");
             ValidateWpfAssembly(typeof(Visual).Assembly, "PresentationCore.dll");
             ValidateWpfAssembly(typeof(Application).Assembly, "PresentationFramework.dll");
-            Assembly directWriteForwarder = LoadAssembly("DirectWriteForwarder");
+            ValidateTextShaping();
+            Assembly directWriteForwarder = AppDomain.CurrentDomain.GetAssemblies().Single(assembly =>
+                string.Equals(assembly.GetName().Name, "DirectWriteForwarder", StringComparison.Ordinal));
             ValidateWpfAssembly(directWriteForwarder, "DirectWriteForwarder.dll");
             ValidateDirectWriteItemizeAbi(directWriteForwarder);
-            ValidateTextShaping();
             ValidateControls();
 
             StatusTextBlock.Text = "Validation passed";
@@ -49,6 +65,22 @@ public partial class MainWindow : Window
             StatusTextBlock.Text = "Validation failed";
             Application.Current.Shutdown(1);
         }
+    }
+
+    private static void ValidateLoadedMil()
+    {
+        const string name = "wpfgfx_cor3.dll";
+        using var process = Process.GetCurrentProcess();
+        using var mil = process.Modules.Cast<ProcessModule>().Single(module =>
+            string.Equals(module.ModuleName, name, StringComparison.OrdinalIgnoreCase));
+        var version = mil.FileVersionInfo;
+        if (version.FileMajorPart != 8 || !string.Equals(mil.FileName,
+                Path.Join(AppContext.BaseDirectory, name), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Expected app-local .NET 8 MIL, loaded {mil.FileName} ({version.FileVersion}).");
+        }
+
+        Console.WriteLine($"Loaded MIL {version.FileVersion} from {mil.FileName}.");
     }
 
     private static void ValidateTextShaping()
@@ -67,11 +99,6 @@ public partial class MainWindow : Window
 
         Console.WriteLine($"Validated WPF text shaping width {formattedText.Width:F2}.");
     }
-
-    private static Assembly LoadAssembly(string assemblyName) =>
-        AppDomain.CurrentDomain.GetAssemblies().SingleOrDefault(assembly =>
-            string.Equals(assembly.GetName().Name, assemblyName, StringComparison.Ordinal))
-        ?? Assembly.Load(assemblyName);
 
     private static void ValidateDirectWriteItemizeAbi(Assembly directWriteForwarder)
     {
@@ -144,18 +171,20 @@ public partial class MainWindow : Window
 
     private static void ValidateRuntimeVersion()
     {
-#if NET9_0
-        const int expectedMajorVersion = 9;
-#else
-        const int expectedMajorVersion = 8;
-#endif
-        if (Environment.Version.Major != expectedMajorVersion)
+        if (Environment.Version.Major != ExpectedRuntimeMajor)
         {
             throw new InvalidOperationException(
-                $"Expected .NET {expectedMajorVersion} runtime, actual: {Environment.Version}.");
+                $"Expected .NET {ExpectedRuntimeMajor} runtime, actual: {Environment.Version}.");
         }
 
-        Console.WriteLine($"Running on .NET {Environment.Version}.");
+        var expectedArchitecture = ((App)Application.Current).ExpectedArchitecture;
+        if (RuntimeInformation.ProcessArchitecture != expectedArchitecture)
+        {
+            throw new InvalidOperationException(
+                $"Expected {expectedArchitecture} process, actual: {RuntimeInformation.ProcessArchitecture}.");
+        }
+
+        Console.WriteLine($"Running on .NET {Environment.Version} ({RuntimeInformation.ProcessArchitecture}).");
     }
 
     private static void ValidateWpfAssembly(Assembly assembly, string expectedFileName)
@@ -176,10 +205,10 @@ public partial class MainWindow : Window
         }
 
         var targetFramework = assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
-        if (!string.Equals(targetFramework, ".NETCoreApp,Version=v8.0", StringComparison.Ordinal))
+        if (!string.Equals(targetFramework, ExpectedWpfFramework, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
-                $"{assembly.GetName().Name} must remain a .NET 8 assembly, actual target framework: {targetFramework ?? "missing"}.");
+                $"{assembly.GetName().Name} must target {ExpectedWpfFramework}, actual target framework: {targetFramework ?? "missing"}.");
         }
 
         string sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(actualPath)));

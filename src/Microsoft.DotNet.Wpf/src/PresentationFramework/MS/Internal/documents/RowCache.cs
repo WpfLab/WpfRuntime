@@ -243,8 +243,8 @@ namespace MS.Internal.Documents
         /// <returns>The requested row.</returns>
         public RowInfo GetRow(int index)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(index, _rowCache.Count);
+            ArgumentRange.ThrowIfNegative(index);
+            ArgumentRange.ThrowIfGreaterThan(index, _rowCache.Count);
 
             return _rowCache[index];
         }
@@ -257,8 +257,8 @@ namespace MS.Internal.Documents
         /// <returns>The requested row.</returns>
         public RowInfo GetRowForPageNumber(int pageNumber)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(pageNumber);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(pageNumber, LastPageInCache);
+            ArgumentRange.ThrowIfNegative(pageNumber);
+            ArgumentRange.ThrowIfGreaterThan(pageNumber, LastPageInCache);
 
             return _rowCache[GetRowIndexForPageNumber(pageNumber)];
         }
@@ -271,8 +271,8 @@ namespace MS.Internal.Documents
         /// <returns>The requested row index</returns>
         public int GetRowIndexForPageNumber(int pageNumber)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(pageNumber);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(pageNumber, LastPageInCache);
+            ArgumentRange.ThrowIfNegative(pageNumber);
+            ArgumentRange.ThrowIfGreaterThan(pageNumber, LastPageInCache);
 
             //Search our cache for the row that contains the page.
             //NOTE: Future perf item:
@@ -301,8 +301,8 @@ namespace MS.Internal.Documents
         /// <returns>The index of the row that lives at the offset.</returns>
         public int GetRowIndexForVerticalOffset(double offset)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(offset);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, ExtentHeight);
+            ArgumentRange.ThrowIfNegative(offset);
+            ArgumentRange.ThrowIfGreaterThan(offset, ExtentHeight);
 
             //If we have no rows we'll return 0 (the top of the non-existent document)
             if (_rowCache.Count == 0)
@@ -391,7 +391,7 @@ namespace MS.Internal.Documents
             startRowIndex = 0;
             rowCount = 0;
 
-            ArgumentOutOfRangeException.ThrowIfLessThan(endOffset, startOffset);
+            ArgumentRange.ThrowIfLessThan(endOffset, startOffset);
 
             //If the offsets we're given are out of range we'll just return now
             //because we have no rows to find at this offset.
@@ -503,12 +503,12 @@ namespace MS.Internal.Documents
             }
 
             //Throw exception for illegal values
-            ArgumentOutOfRangeException.ThrowIfNegative(pivotPage);
+            ArgumentRange.ThrowIfNegative(pivotPage);
             //Throw exception for illegal values
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(pivotPage, PageCache.PageCount);
+            ArgumentRange.ThrowIfGreaterThan(pivotPage, PageCache.PageCount);
 
             //Can't lay out fewer than 1 column of pages.
-            ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
+            ArgumentRange.ThrowIfLessThan(columns, 1);
 
             //Store off the requested layout parameters.
             _layoutColumns = columns;
@@ -642,11 +642,11 @@ namespace MS.Internal.Documents
         private int RecalcRowsForDynamicPageSizes(int pivotPage, int columns)
         {
             //Throw exception for illegal values
-            ArgumentOutOfRangeException.ThrowIfNegative(pivotPage);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pivotPage, PageCache.PageCount);
+            ArgumentRange.ThrowIfNegative(pivotPage);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(pivotPage, PageCache.PageCount);
 
             //Can't lay out fewer than 1 column of pages.
-            ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
+            ArgumentRange.ThrowIfLessThan(columns, 1);
 
             //Adjust the pivot page as necessary so that the to-be-computed layout has the specified number
             //of columns on the row.
@@ -674,7 +674,7 @@ namespace MS.Internal.Documents
             //at the top and work our way down, we might not end up with the
             //same pages on this row.
 
-            //Store off the rows we calculate here, we’ll need them later.            
+            //Store off the rows we calculate here, we'll need them later.
             List<RowInfo> tempRows = new List<RowInfo>(pivotPage / columns);
             int currentPage = pivotPage;
             while (currentPage > 0)
@@ -685,7 +685,7 @@ namespace MS.Internal.Documents
                 tempRows.Add(newRow);
             }
 
-            //We’ve made it to the top.
+            //We've made it to the top.
             //Now we can calculate the offsets of each row and add them to the Row cache.                       
             for (int i = tempRows.Count - 1; i >= 0; i--)
             {
@@ -709,7 +709,7 @@ namespace MS.Internal.Documents
                 AddRow(newRow);
             }
 
-            //And we’re done.  Whew.
+            //And we're done.  Whew.
             return pivotRowIndex;
         }
 
@@ -724,7 +724,7 @@ namespace MS.Internal.Documents
         /// <returns></returns>
         private RowInfo CreateDynamicRow(int startPage, double rowWidth, bool createForward)
         {
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(startPage, PageCache.PageCount);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(startPage, PageCache.PageCount);
 
             //Given a starting page for this row, and the specified
             //width for each row, figure out how many pages will fit on this row
@@ -733,7 +733,7 @@ namespace MS.Internal.Documents
             //Populate the struct with initial data.
             RowInfo newRow = new RowInfo();
 
-            //Each row is guaranteed to have at least one page, even if it’s wider
+            //Each row is guaranteed to have at least one page, even if it's wider
             //than the allotted size, so we add it here.        
             Size pageSize = GetScaledPageSize(startPage);
             newRow.AddPage(pageSize);
@@ -748,7 +748,7 @@ namespace MS.Internal.Documents
                     //Grab the next page.
                     pageSize = GetScaledPageSize(startPage + newRow.PageCount);
 
-                    //We’re out of pages, or out of space.
+                    //We're out of pages, or out of space.
                     if (startPage + newRow.PageCount >= PageCache.PageCount ||
                         newRow.RowSize.Width + pageSize.Width > rowWidth)
                     {
@@ -760,7 +760,7 @@ namespace MS.Internal.Documents
                     //Grab the previous page.
                     pageSize = GetScaledPageSize(startPage - newRow.PageCount);
 
-                    //We’re out of pages, or out of space.
+                    //We're out of pages, or out of space.
                     if (startPage - newRow.PageCount < 0 ||
                         newRow.RowSize.Width + pageSize.Width > rowWidth)
                     {
@@ -797,11 +797,11 @@ namespace MS.Internal.Documents
         private int RecalcRowsForFixedPageSizes(int startPage, int columns)
         {
             //Throw exception for illegal values
-            ArgumentOutOfRangeException.ThrowIfNegative(startPage);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(startPage, PageCache.PageCount);
+            ArgumentRange.ThrowIfNegative(startPage);
+            ArgumentRange.ThrowIfGreaterThan(startPage, PageCache.PageCount);
 
             //Can't lay out fewer than 1 column of pages.
-            ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
+            ArgumentRange.ThrowIfLessThan(columns, 1);
 
             //Since all pages in the document have been determined to be
             //the same size, we can use a simple algorithm to create our row layout.
@@ -829,9 +829,9 @@ namespace MS.Internal.Documents
         /// <returns></returns>
         private RowInfo CreateFixedRow(int startPage, int columns)
         {
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(startPage, PageCache.PageCount);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(startPage, PageCache.PageCount);
 
-            ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
+            ArgumentRange.ThrowIfLessThan(columns, 1);
 
             //Given a starting page for this row and the number of columns in the row
             //calculate the width & height and return the resulting RowInfo struct
@@ -845,7 +845,7 @@ namespace MS.Internal.Documents
             // - add the appropriate number of pages            
             for (int i = startPage; i < startPage + columns; i++)
             {
-                //We’re out of pages.
+                //We're out of pages.
                 if (i > PageCache.PageCount - 1)
                     break;
 

@@ -162,6 +162,26 @@
         <target state="translated">'{0}' 인수의 '{1}' 속성은 null일 수 없습니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ArgumentRangeGreaterThan">
+        <source>'{0}' must be greater than {1}.</source>
+        <target state="new">'{0}' must be greater than {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ArgumentRangeGreaterThanOrEqual">
+        <source>'{0}' must be greater than or equal to {1}.</source>
+        <target state="new">'{0}' must be greater than or equal to {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ArgumentRangeLessThan">
+        <source>'{0}' must be less than {1}.</source>
+        <target state="new">'{0}' must be less than {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ArgumentRangeLessThanOrEqual">
+        <source>'{0}' must be less than or equal to {1}.</source>
+        <target state="new">'{0}' must be less than or equal to {1}.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="Argument_InvalidOffLen">
         <source>Offset and length were out of bounds for the array or count is greater than the number of elements from index to the end of the source collection.</source>
         <target state="translated">오프셋 및 길이가 배열의 범위를 벗어났거나 카운트가 인덱스부터 소스 컬렉션 끝까지의 요소 수보다 큽니다.</target>

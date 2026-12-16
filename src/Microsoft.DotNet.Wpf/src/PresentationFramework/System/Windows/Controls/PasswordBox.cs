@@ -1077,8 +1077,8 @@ namespace System.Windows.Controls
             ITextPointer selectionEnd;
 
             //             VerifyAccess();
-            ArgumentOutOfRangeException.ThrowIfNegative(start);
-            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            ArgumentRange.ThrowIfNegative(start);
+            ArgumentRange.ThrowIfNegative(length);
 
             // Identify new selection start position
             selectionStart = this.TextContainer.Start.CreatePointer();

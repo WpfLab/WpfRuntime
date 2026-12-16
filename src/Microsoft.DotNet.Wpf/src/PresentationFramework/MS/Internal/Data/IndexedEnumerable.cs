@@ -96,7 +96,7 @@ namespace MS.Internal.Data
                     return _cachedIndex;
             }
 
-            // If item != cached item, that doesn’t mean that the enumerator
+            // If item != cached item, that doesn't mean that the enumerator
             // is `blown, it just means we have to go find the item represented by item.
             index = -1;
             // only ask for fresh enumerator if current enumerator already was moved before
@@ -218,7 +218,7 @@ namespace MS.Internal.Data
                     return value;
                 }
 
-                ArgumentOutOfRangeException.ThrowIfNegative(index);
+                ArgumentRange.ThrowIfNegative(index);
 
                 int moveBy = (index - _cachedIndex);
                 if (moveBy < 0)

@@ -8,7 +8,7 @@ namespace WpfReorganize.Builder;
 
 internal static class AssemblyCollector
 {
-    public static Dictionary<string, string> CollectReferenceDlls(string repoRoot, string artifactsDir)
+    public static Dictionary<string, string> CollectReferenceDlls(string repoRoot, string artifactsDir, string targetFramework)
     {
         var binDir = Path.Join(artifactsDir, "bin");
         if (!Directory.Exists(binDir))
@@ -29,10 +29,10 @@ internal static class AssemblyCollector
 
             foreach (var dllDir in new[]
                      {
-                         Path.Join(projectDir, "x64", "Release", "net8.0"),
-                         Path.Join(projectDir, "AnyCPU", "Release", "net8.0"),
-                         Path.Join(projectDir, "Any CPU", "Release", "net8.0"),
-                         Path.Join(projectDir, "Release", "net8.0"),
+                         Path.Join(projectDir, "x64", "Release", targetFramework),
+                         Path.Join(projectDir, "AnyCPU", "Release", targetFramework),
+                         Path.Join(projectDir, "Any CPU", "Release", targetFramework),
+                         Path.Join(projectDir, "Release", targetFramework),
                      })
             {
                 if (!Directory.Exists(dllDir))
@@ -52,7 +52,8 @@ internal static class AssemblyCollector
         return result;
     }
 
-    public static Dictionary<string, string> CollectRuntimeDlls(string repoRoot, string artifactsDir, string platform)
+    public static Dictionary<string, string> CollectRuntimeDlls
+        (string repoRoot, string artifactsDir, string platform, string targetFramework)
     {
         var binDir = Path.Join(artifactsDir, "bin");
         if (!Directory.Exists(binDir))
@@ -87,26 +88,20 @@ internal static class AssemblyCollector
             }
 
             var platformCandidates = platform == "x86" ? new[] { "x86", "Win32" } : new[] { platform };
-            foreach (var platformCandidate in platformCandidates)
-            foreach (var dllDir in new[]
-                     {
-                         Path.Join(projectDir, platformCandidate, "Release", "net8.0"),
-                         Path.Join(projectDir, platformCandidate, "Release"),
-                         Path.Join(projectDir, "Release", "net8.0"),
-                         Path.Join(projectDir, "Release"),
-                     })
+            var platformDirs = platformCandidates.Select(candidate => Path.Join(projectDir, candidate, "Release"));
+            var assemblyDirs = platformDirs.Select(dir => Path.Join(dir, targetFramework))
+                .Append(Path.Join(projectDir, "Release", targetFramework));
+            if (dirName.Equals("DirectWriteForwarder", StringComparison.OrdinalIgnoreCase))
             {
-                if (!Directory.Exists(dllDir))
-                {
-                    continue;
-                }
+                // C++/CLI builds can emit to the platform directory without a TFM suffix.
+                assemblyDirs = assemblyDirs.Concat(platformDirs);
+            }
 
-                var dllPath = Path.Join(dllDir, $"{dirName}.dll");
-                if (File.Exists(dllPath))
-                {
-                    result[Path.GetFileName(dllPath)] = dllPath;
-                    break;
-                }
+            var dllName = $"{dirName}.dll";
+            var dllPath = assemblyDirs.Select(dir => Path.Join(dir, dllName)).FirstOrDefault(File.Exists);
+            if (dllPath is not null)
+            {
+                result[dllName] = dllPath;
             }
         }
 

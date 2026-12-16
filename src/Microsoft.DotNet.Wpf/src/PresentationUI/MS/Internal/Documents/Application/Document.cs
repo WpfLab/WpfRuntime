@@ -324,7 +324,10 @@ internal abstract class Document : IChainOfDependenciesNode<Document>, IDisposab
     /// <exception cref="System.ObjectDisposedException"/>
     private void ThrowIfDisposed()
     {
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        if (_isDisposed)
+        {
+            throw new ObjectDisposedException(GetType().FullName);
+        }
     }
 #endif
     #endregion Private Methods

@@ -351,7 +351,7 @@ namespace MS.Internal.Data
         public override object GetItemAt(int index)
         {
             // only check lower bound because Count could be expensive
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentRange.ThrowIfNegative(index);
             return EnumerableWrapper[index];
         }
 

@@ -49,9 +49,9 @@ namespace System.Windows.Baml2006
                 throw new ArgumentException("can\u2019t seek on baseStream");
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(offset);
+            ArgumentRange.ThrowIfNegative(offset);
 
-            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            ArgumentRange.ThrowIfNegative(length);
 
             SharedStream subStream = baseStream as SharedStream;
             if (subStream != null)
@@ -166,9 +166,9 @@ namespace System.Windows.Baml2006
         {
             ArgumentNullException.ThrowIfNull(buffer);
 
-            ArgumentOutOfRangeException.ThrowIfNegative(offset);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(offset, buffer.Length);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, buffer.Length - count);
+            ArgumentRange.ThrowIfNegative(offset);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(offset, buffer.Length);
+            ArgumentRange.ThrowIfGreaterThan(offset, buffer.Length - count);
 
             CheckDisposed();
 

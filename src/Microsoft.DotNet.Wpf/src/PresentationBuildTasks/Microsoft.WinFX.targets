@@ -1,7 +1,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
   <PropertyGroup>
-    <_PresentationBuildTasksTfm Condition="'$(MSBuildRuntimeType)' == 'Core'">net8.0</_PresentationBuildTasksTfm>
+    <_PresentationBuildTasksTfm Condition="'$(MSBuildRuntimeType)' == 'Core'">$(WpfRuntimeTargetFramework)</_PresentationBuildTasksTfm>
     <_PresentationBuildTasksTfm Condition="'$(MSBuildRuntimeType)' != 'Core'">net472</_PresentationBuildTasksTfm>
     <BuildPresentationBuildTasksOnDemand Condition="'$(BuildPresentationBuildTasksOnDemand)' == ''">true</BuildPresentationBuildTasksOnDemand>
     <_PresentationBuildTasksProject>$([MSBuild]::Unescape($([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)PresentationBuildTasks.csproj'))))</_PresentationBuildTasksProject>

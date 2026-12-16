@@ -7,6 +7,8 @@ namespace WpfReorganize.Builder;
 
 internal static class PackageTestService
 {
+    private static readonly string[] RuntimeIdentifiers = ["win-x86", "win-x64"];
+
     public static int Run(BuilderContext context, string? packageArg)
     {
         var packagePath = ResolvePackagePath(context.NupkgOutputDir, packageArg);
@@ -39,20 +41,20 @@ internal static class PackageTestService
             Log.Info($"Test project: {testProject.Name} ({string.Join(", ", testProject.TargetFrameworks)})");
         }
 
+        var restorePackagesDir = Path.Join(testRoot, "restore-packages");
         foreach (var testProject in testProjects)
-        foreach (var targetFramework in testProject.TargetFrameworks)
-        foreach (var rid in new[] { "win-x86", "win-x64" })
+        foreach (var rid in RuntimeIdentifiers)
         {
-            BuildAndValidatePackageTest
-            (
-                testProject,
-                targetFramework,
-                rid,
-                testRoot,
-                extractedPackageDir,
-                nugetConfigPath,
-                runtimePackageDependencies
-            );
+            // Build the outer project so each RID exercises all inner builds in one invocation.
+            Log.Step($"Building {testProject.Name} for {rid}...");
+            var arguments = GetBuildArguments(testProject.ProjectPath, null, rid, nugetConfigPath, restorePackagesDir);
+            RunRequired("dotnet", arguments, Path.GetDirectoryName(testProject.ProjectPath)!,
+                $"Package test build failed for {testProject.Name} ({rid})");
+
+            foreach (var targetFramework in testProject.TargetFrameworks)
+            {
+                ValidatePackageTest(testProject, targetFramework, rid, extractedPackageDir, runtimePackageDependencies);
+            }
         }
 
         Log.Info
@@ -63,60 +65,29 @@ internal static class PackageTestService
         return 0;
     }
 
-    private static void BuildAndValidatePackageTest
+    private static void ValidatePackageTest
     (
         PackageTestProject testProject,
         string targetFramework,
         string rid,
-        string testRoot,
         string extractedPackageDir,
-        string nugetConfigPath,
         IReadOnlyList<PackageDependency> runtimePackageDependencies
     )
     {
         var projectDirectory = Path.GetDirectoryName(testProject.ProjectPath)!;
         var outputDir = Path.Join(projectDirectory, "bin", "Release", targetFramework, rid);
-        var restorePackagesDir = Path.Join(testRoot, "restore-packages");
-        Log.Step($"Building {testProject.Name} for {targetFramework}/{rid}...");
-
-        var arguments = GetBuildArguments
-        (
-            testProject.ProjectPath,
-            targetFramework,
-            rid,
-            nugetConfigPath,
-            restorePackagesDir
-        );
-        var result = ProcessRunner.Run("dotnet", arguments, Path.GetDirectoryName(testProject.ProjectPath)!);
-        if (result.ExitCode != 0)
-        {
-            Log.Error(result.Output);
-            throw new InvalidOperationException
-                ($"Package test build failed for {testProject.Name} ({targetFramework}/{rid})");
-        }
-
         ValidatePublishedPackageDlls(extractedPackageDir, outputDir, rid, testProject.Name, targetFramework);
         ValidatePublishedFrameworkDependencies(outputDir, testProject.Name, targetFramework, rid);
         ValidatePublishedRuntimeDependencies(outputDir, testProject.Name, targetFramework, rid);
         ValidateRestoredPackageDependencies
         (
-            Path.Join(Path.GetDirectoryName(testProject.ProjectPath)!, "obj", "project.assets.json"),
+            Path.Join(projectDirectory, "obj", "project.assets.json"),
             runtimePackageDependencies,
             testProject.Name,
             targetFramework,
             rid
         );
-        if (string.Equals(rid, "win-x64", StringComparison.OrdinalIgnoreCase))
-        {
-            RunBuiltPackageProbe(testProject.ProjectPath, testProject.Name, targetFramework, rid, outputDir);
-        }
-        else
-        {
-            Log.Info
-            (
-                $"Validated build outputs for {testProject.Name} ({targetFramework}/{rid}); runtime probe is limited to win-x64."
-            );
-        }
+        RunBuiltPackageProbe(testProject.Name, targetFramework, rid, outputDir);
     }
 
     private static void ValidatePackageDependencies
@@ -186,7 +157,7 @@ internal static class PackageTestService
             ($"Validated {expectedDependencies.Count} package dependencies for {string.Join(", ", targetFrameworks)}");
     }
 
-    private static void ValidatePublishedPackageDlls
+    internal static void ValidatePublishedPackageDlls
     (
         string extractedPackageDir,
         string publishDir,
@@ -195,9 +166,16 @@ internal static class PackageTestService
         string targetFramework
     )
     {
+        var assetFramework = targetFramework switch
+        {
+            "net6.0-windows" => "net6.0",
+            "net8.0-windows" or "net9.0-windows" => "net8.0",
+            _ => throw new ArgumentOutOfRangeException(nameof(targetFramework), targetFramework, null),
+        };
         var expectedDirectories = new[]
         {
-            FindRuntimeLibDirectory(extractedPackageDir, rid),
+            Path.Join(extractedPackageDir, "runtimes", rid, "lib", assetFramework),
+            Path.Join(extractedPackageDir, "native", assetFramework, rid),
             Path.Join(extractedPackageDir, "runtimes", rid, "native"),
         };
         foreach (var directory in expectedDirectories)
@@ -211,6 +189,12 @@ internal static class PackageTestService
 
         var runtimeLibDirectory = expectedDirectories[0];
         var nativeDirectory = expectedDirectories[1];
+        var milPath = Path.Join(expectedDirectories[2], PackageMetadata.MilFileName);
+        if (!File.Exists(milPath))
+        {
+            throw new InvalidOperationException($"Expected native MIL package asset was not found for {rid}: {milPath}");
+        }
+
         var expectedFileGroups = expectedDirectories
             .SelectMany(directory => Directory.GetFiles(directory, "*.dll"))
             .GroupBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
@@ -399,7 +383,24 @@ internal static class PackageTestService
             );
         }
 
-        Log.Info($"Validated DirectWriteForwarder runtime dependency for {projectName} ({targetFramework}/{rid})");
+        var root = document.RootElement;
+        var activeTarget = root.TryGetProperty("runtimeTarget", out var runtimeTarget) &&
+            runtimeTarget.TryGetProperty("name", out var targetName) ? targetName.GetString() : null;
+        var milAsset = $"runtimes/{rid}/native/{PackageMetadata.MilFileName}";
+        var containsNativeMil = activeTarget is not null && root.GetProperty("targets").TryGetProperty(activeTarget, out var target) &&
+            target.EnumerateObject().Any(library =>
+                library.Name.StartsWith($"{PackageMetadata.Id}/", StringComparison.OrdinalIgnoreCase) &&
+                ((library.Value.TryGetProperty("native", out var nativeAssets) && nativeAssets.TryGetProperty(milAsset, out _)) ||
+                 (library.Value.TryGetProperty("runtimeTargets", out var runtimeTargets) &&
+                  runtimeTargets.TryGetProperty(milAsset, out var asset) &&
+                  asset.GetProperty("assetType").GetString() == "native" && asset.GetProperty("rid").GetString() == rid)));
+        if (!containsNativeMil)
+        {
+            throw new InvalidOperationException
+                ($"Published dependency manifest must contain {milAsset} as a native asset of {PackageMetadata.Id} for {projectName} ({targetFramework}/{rid})");
+        }
+
+        Log.Info($"Validated DirectWriteForwarder and MIL runtime dependencies for {projectName} ({targetFramework}/{rid})");
     }
 
     internal static void ValidateRestoredPackageDependencies
@@ -438,26 +439,6 @@ internal static class PackageTestService
         );
     }
 
-    private static string FindRuntimeLibDirectory(string extractedPackageDir, string rid)
-    {
-        var libRoot = Path.Join(extractedPackageDir, "runtimes", rid, "lib");
-        if (!Directory.Exists(libRoot))
-        {
-            throw new InvalidOperationException($"Package runtime lib directory was not found for {rid}: {libRoot}");
-        }
-
-        var frameworkDirectories = Directory.GetDirectories(libRoot);
-        if (frameworkDirectories.Length != 1)
-        {
-            throw new InvalidOperationException
-            (
-                $"Expected exactly one runtime asset framework directory for {rid}, found {frameworkDirectories.Length}: {libRoot}"
-            );
-        }
-
-        return frameworkDirectories[0];
-    }
-
     private static byte[] ComputeSha256(string path)
     {
         using var stream = File.OpenRead(path);
@@ -465,7 +446,7 @@ internal static class PackageTestService
     }
 
     private static void RunBuiltPackageProbe
-        (string projectPath, string projectName, string targetFramework, string rid, string outputDir)
+        (string projectName, string targetFramework, string rid, string outputDir)
     {
         var executablePath = Path.Join(outputDir, $"{projectName}.exe");
         if (!File.Exists(executablePath))
@@ -473,18 +454,20 @@ internal static class PackageTestService
             throw new InvalidOperationException($"Built package test executable was not found: {executablePath}");
         }
 
-        Log.Info($"Running {projectName} ({targetFramework}/{rid}) with dotnet run --no-build...");
-        string arguments =
-            $"run --project \"{projectPath}\" --configuration Release --framework {targetFramework} --runtime {rid} --no-build --no-restore";
-        var result = ProcessRunner.Run
-            ("dotnet", arguments, Path.GetDirectoryName(projectPath)!, TimeSpan.FromSeconds(30));
-        if (result.ExitCode != 0)
+        Log.Info($"Running framework-dependent apphost for {projectName} ({targetFramework}/{rid})...");
+        var result = ProcessRunner.Run(new ProcessRunOptions(executablePath, outputDir, rid)
         {
-            Log.Error(result.Output);
-            throw new InvalidOperationException
-            (
-                $"Built package test failed for {projectName} ({targetFramework}/{rid}) with exit code {result.ExitCode}"
-            );
+            Timeout = TimeSpan.FromSeconds(30),
+            LogPath = Path.Join(outputDir, "runtime-probe.log"),
+            // An x64 SDK on PATH can also set the unqualified root. Let x86 use its own root or registration.
+            EnvironmentVariables = rid == "win-x86"
+                ? new Dictionary<string, string?> { ["DOTNET_ROOT"] = null }
+                : new Dictionary<string, string?>(),
+        });
+        EnsureSuccess(result, $"Built package test failed for {projectName} ({targetFramework}/{rid})");
+        if (!result.Output.Contains("WPF XAML package probe completed", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"The WPF runtime probe did not complete for {projectName} ({targetFramework}/{rid}): {result.Output}");
         }
 
         if (!string.IsNullOrWhiteSpace(result.Output))
@@ -493,6 +476,18 @@ internal static class PackageTestService
         }
 
         Log.Info($"Probe completed for {projectName} ({targetFramework}/{rid}) in {result.Elapsed.TotalSeconds:F1}s");
+    }
+
+    private static void RunRequired(string executable, string arguments, string workingDirectory, string failureMessage) =>
+        EnsureSuccess(ProcessRunner.Run(executable, arguments, workingDirectory), failureMessage);
+
+    private static void EnsureSuccess(ProcessResult result, string failureMessage)
+    {
+        if (result.ExitCode != 0)
+        {
+            Log.Error(result.Output);
+            throw new InvalidOperationException($"{failureMessage} (exit code {result.ExitCode})");
+        }
     }
 
     private static string ReadPackageVersion(string packagePath)
@@ -543,17 +538,30 @@ internal static class PackageTestService
                            <add key="package-under-test" value="{XmlEscape(packageSourceDir)}" />
                            <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
                          </packageSources>
+                         <packageSourceMapping>
+                           <packageSource key="package-under-test">
+                             <package pattern="{PackageMetadata.Id}" />
+                           </packageSource>
+                           <packageSource key="nuget.org">
+                             <package pattern="*" />
+                           </packageSource>
+                         </packageSourceMapping>
                        </configuration>
                        """;
         File.WriteAllText(path, content);
         return path;
     }
 
-    private static IReadOnlyList<PackageTestProject> CreatePackageTestProjects
+    internal static IReadOnlyList<PackageTestProject> CreatePackageTestProjects
         (string repoRoot, string testRoot, string packageVersion)
     {
         return
         [
+            CreatePackageTestProject
+            (
+                repoRoot, testRoot, "SingleNet6", "TargetFramework", "net6.0-windows", ["net6.0-windows"],
+                packageVersion
+            ),
             CreatePackageTestProject
             (
                 repoRoot, testRoot, "SingleNet8", "TargetFramework", "net8.0-windows", ["net8.0-windows"],
@@ -566,8 +574,8 @@ internal static class PackageTestService
             ),
             CreatePackageTestProject
             (
-                repoRoot, testRoot, "MultiTarget", "TargetFrameworks", "net8.0-windows;net9.0-windows",
-                ["net8.0-windows", "net9.0-windows"], packageVersion
+                repoRoot, testRoot, "MultiTarget", "TargetFrameworks", "net6.0-windows;net8.0-windows;net9.0-windows",
+                ["net6.0-windows", "net8.0-windows", "net9.0-windows"], packageVersion
             ),
         ];
     }
@@ -613,7 +621,7 @@ internal static class PackageTestService
                                    )
                                ?? throw new InvalidOperationException
                                    ($"Package test project does not reference {PackageMetadata.Id}: {projectPath}");
-        packageReference.SetAttributeValue("Version", packageVersion);
+        packageReference.SetAttributeValue("Version", $"[{packageVersion}]");
         document.Save(projectPath);
 
         return new PackageTestProject(name, projectPath, targetFrameworks);
@@ -639,12 +647,13 @@ internal static class PackageTestService
     internal static string GetBuildArguments
     (
         string projectPath,
-        string targetFramework,
+        string? targetFramework,
         string rid,
         string nugetConfigPath,
         string restorePackagesDir
     ) =>
-        $"build \"{projectPath}\" --configuration Release --framework {targetFramework} --runtime {rid} --configfile \"{nugetConfigPath}\" --packages \"{restorePackagesDir}\" --nologo --property:SelfContained=false --property:WpfRuntimeReferenceDiagnostics=true --property:GenerateTemporaryTargetAssemblyDebuggingInformation=true";
+        $"build \"{projectPath}\" --configuration Release --runtime {rid} --configfile \"{nugetConfigPath}\" --packages \"{restorePackagesDir}\" --nologo --property:SelfContained=false --property:WpfRuntimeReferenceDiagnostics=true --property:GenerateTemporaryTargetAssemblyDebuggingInformation=true" +
+        (targetFramework is null ? string.Empty : $" --framework {targetFramework}");
 
     private static string XmlEscape(string value) =>
         value.Replace("&", "&amp;", StringComparison.Ordinal)

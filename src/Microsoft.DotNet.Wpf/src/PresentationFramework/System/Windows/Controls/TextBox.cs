@@ -154,8 +154,8 @@ namespace System.Windows.Controls
         /// </summary>
         public void Select(int start, int length)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(start);
-            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            ArgumentRange.ThrowIfNegative(start);
+            ArgumentRange.ThrowIfNegative(length);
 
             // Identify new position for selection Start
             int maxStart = TextContainer.SymbolCount;
@@ -238,8 +238,8 @@ namespace System.Windows.Controls
                 return -1;
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(lineIndex);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lineIndex, LineCount);
+            ArgumentRange.ThrowIfNegative(lineIndex);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(lineIndex, LineCount);
 
             TextPointer textPointer = GetStartPositionOfLine(lineIndex);
 
@@ -262,8 +262,8 @@ namespace System.Windows.Controls
                 return -1;
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(charIndex);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(charIndex, this.TextContainer.SymbolCount);
+            ArgumentRange.ThrowIfNegative(charIndex);
+            ArgumentRange.ThrowIfGreaterThan(charIndex, this.TextContainer.SymbolCount);
 
             int line;
             TextPointer position = this.TextContainer.CreatePointerAtOffset(charIndex, LogicalDirection.Forward);
@@ -293,8 +293,8 @@ namespace System.Windows.Controls
                 return -1;
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(lineIndex);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lineIndex, LineCount);
+            ArgumentRange.ThrowIfNegative(lineIndex);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(lineIndex, LineCount);
 
             TextPointer textPointerStart = GetStartPositionOfLine(lineIndex);
             TextPointer textPointerEnd = GetEndPositionOfLine(lineIndex);
@@ -369,8 +369,8 @@ namespace System.Windows.Controls
                 return;
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(lineIndex);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lineIndex, LineCount);
+            ArgumentRange.ThrowIfNegative(lineIndex);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(lineIndex, LineCount);
 
             TextPointer textPointer = GetStartPositionOfLine(lineIndex);
             Rect rect;
@@ -397,8 +397,8 @@ namespace System.Windows.Controls
                 return null; // sentinel value
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(lineIndex);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lineIndex, LineCount);
+            ArgumentRange.ThrowIfNegative(lineIndex);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(lineIndex, LineCount);
 
             startOfLine = GetStartPositionOfLine(lineIndex);
             endOfLine = GetEndPositionOfLine(lineIndex);
@@ -434,8 +434,8 @@ namespace System.Windows.Controls
         /// <returns>leading or trailing edge rectangle of the given character, or Rect.Empty if no layout information is available.</returns>
         public Rect GetRectFromCharacterIndex(int charIndex, bool trailingEdge)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(charIndex);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(charIndex, this.TextContainer.SymbolCount);
+            ArgumentRange.ThrowIfNegative(charIndex);
+            ArgumentRange.ThrowIfGreaterThan(charIndex, this.TextContainer.SymbolCount);
 
             // Start by moving to an insertion position in backward direction.
             // This ensures that when the character at charIndex is part of a surrogate pair or multi-byte character,
@@ -478,8 +478,8 @@ namespace System.Windows.Controls
         /// </remarks>
         public SpellingError GetSpellingError(int charIndex)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(charIndex);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(charIndex, this.TextContainer.SymbolCount);
+            ArgumentRange.ThrowIfNegative(charIndex);
+            ArgumentRange.ThrowIfGreaterThan(charIndex, this.TextContainer.SymbolCount);
 
             TextPointer position = this.TextContainer.CreatePointerAtOffset(charIndex, LogicalDirection.Forward);
             SpellingError spellingError = this.TextEditor.GetSpellingErrorAtPosition(position, LogicalDirection.Forward);
@@ -549,8 +549,8 @@ namespace System.Windows.Controls
         /// </remarks>
         public int GetNextSpellingErrorCharacterIndex(int charIndex, LogicalDirection direction)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(charIndex);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(charIndex, this.TextContainer.SymbolCount);
+            ArgumentRange.ThrowIfNegative(charIndex);
+            ArgumentRange.ThrowIfGreaterThan(charIndex, this.TextContainer.SymbolCount);
 
             if (this.TextContainer.SymbolCount == 0)
             {
@@ -805,7 +805,7 @@ namespace System.Windows.Controls
             }
             set
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                ArgumentRange.ThrowIfNegative(value);
 
                 // Identify new position for selection end
                 int maxLength = TextSelectionInternal.Start.GetOffsetToPosition(TextContainer.End);
@@ -846,7 +846,7 @@ namespace System.Windows.Controls
             }
             set
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                ArgumentRange.ThrowIfNegative(value);
 
                 // Store current length of the selection
                 int selectionLength = TextSelectionInternal.Start.GetOffsetToPosition(TextSelectionInternal.End);

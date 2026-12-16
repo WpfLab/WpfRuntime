@@ -251,6 +251,8 @@
     <Compile Include="MS\Internal\Globalization\BamlTreeUpdater.cs" />
     <Compile Include="MS\Internal\Globalization\LocalizableResourceBuilder.cs" />
     <Compile Include="MS\Internal\Globalization\LocalizationComments.cs" />
+    <Compile Include="MS\Internal\ArgumentRange.cs" />
+    <Compile Include="MS\Internal\ExperimentalAttribute.cs" />
     <Compile Include="MS\Internal\Helper.cs" />
     <Compile Include="MS\Internal\InheritedPropertyChangedEventArgs.cs" />
     <Compile Include="MS\Internal\Ink\ClipboardData.cs" />
@@ -1235,7 +1237,7 @@
     <Compile Include="System\Windows\Media\Animation\ControllableStoryboardAction.cs" />
     <Compile Include="System\Windows\Media\Animation\Generated\DiscreteKeyFrames.cs" />
     <Compile Include="System\Windows\Media\Animation\Generated\EasingKeyFrames.cs" />
-    <Compile Include="System\Windows\Media\Animation\Generated\KeyFrames.cs" />
+    <Compile Include="System\Windows\Media\Animation\Generated\KeyFrames.cs" Condition="'$(TargetFramework)' != 'net6.0'" />
     <Compile Include="System\Windows\Media\Animation\Generated\LinearKeyFrames.cs" />
     <Compile Include="System\Windows\Media\Animation\Generated\SplineKeyFrames.cs" />
     <Compile Include="System\Windows\Media\Animation\Generated\ThicknessAnimation.cs" />
@@ -1462,6 +1464,22 @@
        which is modified by the T4 targets, to be overwritten, so the TransformAll target
        doesn’t run before the Build target.-->
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <!-- Keep the checked-in key frames unchanged until they are regenerated from the updated template. -->
+  <Target Name="GenerateNet6KeyFrames" BeforeTargets="BeforeCompile;CoreCompile" Condition="'$(TargetFramework)' == 'net6.0'">
+    <PropertyGroup>
+      <_KeyFramesSource>$(MSBuildProjectDirectory)\System\Windows\Media\Animation\Generated\KeyFrames.cs</_KeyFramesSource>
+      <_Net6KeyFrames>$(IntermediateOutputPath)KeyFrames.net6.g.cs</_Net6KeyFrames>
+      <_KeyFramesText>$([System.IO.File]::ReadAllText('$(_KeyFramesSource)'))</_KeyFramesText>
+      <_KeyFramesText>$(_KeyFramesText.Replace('ArgumentOutOfRangeException.ThrowIfNegative(keyFrameProgress)', 'global::MS.Internal.PresentationFramework.ArgumentRange.ThrowIfNegative(keyFrameProgress)'))</_KeyFramesText>
+      <_KeyFramesText>$(_KeyFramesText.Replace('ArgumentOutOfRangeException.ThrowIfGreaterThan(keyFrameProgress, 1.0)', 'global::MS.Internal.PresentationFramework.ArgumentRange.ThrowIfGreaterThan(keyFrameProgress, 1.0)'))</_KeyFramesText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_Net6KeyFrames)" Lines="$(_KeyFramesText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_Net6KeyFrames)" />
+      <FileWrites Include="$(_Net6KeyFrames)" />
+    </ItemGroup>
+  </Target>
 
   <Import Project="$(WpfCodeGenDir)AvTrace\GenAvMessages.targets" Condition="Exists('$(WpfCodeGenDir)AvTrace\GenAvMessages.targets')" />
   <!-- DevDiv Bug 888747: Re-enable AvTrace codegen -->

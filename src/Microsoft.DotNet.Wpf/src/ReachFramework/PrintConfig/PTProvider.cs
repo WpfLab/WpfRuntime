@@ -564,7 +564,10 @@ namespace MS.Internal.Printing.Configuration
 
         private void VerifyAccess()
         {
-            ObjectDisposedException.ThrowIf(_providerHandle is null, typeof(PTProvider));
+            if (_providerHandle is null)
+            {
+                throw new ObjectDisposedException(typeof(PTProvider).FullName);
+            }
 
             if(_thread != Thread.CurrentThread)
             {

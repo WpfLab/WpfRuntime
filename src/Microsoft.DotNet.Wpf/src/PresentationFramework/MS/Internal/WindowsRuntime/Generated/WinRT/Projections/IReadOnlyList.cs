@@ -88,7 +88,7 @@ namespace MS.Internal.WindowsRuntime.ABI.System.Collections.Generic
 
             private T Indexer_Get(int index)
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(index);
+                ArgumentRange.ThrowIfNegative(index);
 
                 try
                 {

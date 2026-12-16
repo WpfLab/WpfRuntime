@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup Condition="'$(TargetFramework)' == '$(WpfRuntimeTargetFramework)'">
+    <RuntimeFrameworkVersion Condition="'$(RuntimeFrameworkVersion)' == ''">$(WpfRuntimeFrameworkVersion)</RuntimeFrameworkVersion>
+  </PropertyGroup>
+
+  <Import Project="..\..\Directory.Build.targets" />
+
+  <Target Name="SelectWpfRuntimeTargetingPacks" BeforeTargets="ProcessFrameworkReferences"
+          Condition="'$(TargetFramework)' == '$(WpfRuntimeTargetFramework)'">
+    <ItemGroup>
+      <KnownFrameworkReference Update="Microsoft.NETCore.App;Microsoft.WindowsDesktop.App;Microsoft.WindowsDesktop.App.WPF;Microsoft.WindowsDesktop.App.WindowsForms"
+                               Condition="'%(KnownFrameworkReference.TargetFramework)' == '$(WpfRuntimeTargetFramework)'">
+        <TargetingPackVersion>$(WpfRuntimeFrameworkVersion)</TargetingPackVersion>
+      </KnownFrameworkReference>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ValidateWpfRuntimeTargetFramework" BeforeTargets="CollectPackageReferences;PrepareForBuild">
+    <Error Condition="'$(WpfRuntimeTargetFramework)' != 'net6.0' And '$(WpfRuntimeTargetFramework)' != 'net8.0'"
+           Text="WpfRuntimeTargetFramework must be net6.0 or net8.0 (received '$(WpfRuntimeTargetFramework)')." />
+  </Target>
+</Project>

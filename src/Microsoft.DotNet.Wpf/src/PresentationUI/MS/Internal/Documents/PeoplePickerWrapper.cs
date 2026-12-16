@@ -462,7 +462,10 @@ namespace MS.Internal.Documents
             /// </summary>
             private void ThrowIfDisposed()
             {
-                ObjectDisposedException.ThrowIf(_isDisposed, typeof(DsObjectNamesWrapper));
+                if (_isDisposed)
+                {
+                    throw new ObjectDisposedException(typeof(DsObjectNamesWrapper).FullName);
+                }
             }
 
             /// <summary>

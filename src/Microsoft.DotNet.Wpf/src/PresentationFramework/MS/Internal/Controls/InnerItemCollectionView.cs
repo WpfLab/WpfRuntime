@@ -462,8 +462,8 @@ namespace MS.Internal.Controls
         /// <returns>true if <seealso cref="CollectionView.CurrentItem"/> points to an item within the view.</returns>
         public override bool MoveCurrentToPosition(int position)
         {
-            ArgumentOutOfRangeException.ThrowIfLessThan(position, -1);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(position, ViewCount);
+            ArgumentRange.ThrowIfLessThan(position, -1);
+            ArgumentRange.ThrowIfGreaterThan(position, ViewCount);
 
             if (position != CurrentPosition && OKToChangeCurrent())
             {

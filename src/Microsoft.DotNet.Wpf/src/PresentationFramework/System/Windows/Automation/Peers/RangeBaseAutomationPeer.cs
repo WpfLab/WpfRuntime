@@ -64,8 +64,8 @@ namespace System.Windows.Automation.Peers
         virtual internal void SetValueCore(double val)
         {
             RangeBase owner = (RangeBase)Owner;
-            ArgumentOutOfRangeException.ThrowIfLessThan(val, owner.Minimum);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(val, owner.Maximum);
+            ArgumentRange.ThrowIfLessThan(val, owner.Minimum);
+            ArgumentRange.ThrowIfGreaterThan(val, owner.Maximum);
 
             owner.Value = (double)val;
         }

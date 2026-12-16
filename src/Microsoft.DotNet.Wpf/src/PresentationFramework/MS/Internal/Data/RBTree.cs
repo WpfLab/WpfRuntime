@@ -575,7 +575,7 @@ namespace MS.Internal.Data
         public void CopyTo(T[] array, int arrayIndex)
         {
             ArgumentNullException.ThrowIfNull(array);
-            ArgumentOutOfRangeException.ThrowIfNegative(arrayIndex);
+            ArgumentRange.ThrowIfNegative(arrayIndex);
             if (arrayIndex + Count > array.Length)
                 throw new ArgumentException(SR.Argument_InvalidOffLen);
 
@@ -628,8 +628,8 @@ namespace MS.Internal.Data
 
         void VerifyIndex(int index, int delta = 0)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count + delta);
+            ArgumentRange.ThrowIfNegative(index);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(index, Count + delta);
         }
 
         #endregion IList<T>

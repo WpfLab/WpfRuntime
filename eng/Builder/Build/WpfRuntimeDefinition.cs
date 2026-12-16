@@ -4,6 +4,17 @@ namespace WpfReorganize.Builder;
 
 internal static class WpfRuntimeDefinition
 {
+    internal const string DefaultTargetFramework = "net8.0";
+    internal static IReadOnlyList<string> TargetFrameworks { get; } = ["net6.0", DefaultTargetFramework];
+
+    internal static Dictionary<string, string> GetPackagePathsForFramework
+        (IReadOnlyDictionary<string, string> packagePaths, string targetFramework)
+    {
+        var prefix = $"{targetFramework}/";
+        return packagePaths.Where(pair => pair.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(pair => pair.Key[prefix.Length..], pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+    }
+
     public static HashSet<string> ReadReferenceAssemblyNames(string repoRoot) =>
         ReadAssemblyNames(repoRoot, includeReferenceOnly: true);
 

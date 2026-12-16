@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AssemblyName>System.Printing</AssemblyName>
     <PackageId>System.Printing-ref</PackageId>
@@ -67,7 +67,7 @@
                ExternallyResolved="true"
                Private="false" />
     <Reference Include="ReachFramework"
-               HintPath="$(MSBuildThisFileDirectory)..\..\..\..\..\artifacts\obj\ReachFramework-System.Printing-api-cycle\$(WpfNativePlatform)\$(Configuration)\$(TargetFramework)\ref\ReachFramework.dll"
+               HintPath="$(WpfRuntimeIntermediateRoot)ReachFramework-System.Printing-api-cycle\$(WpfNativePlatform)\$(Configuration)\$(TargetFramework)\ref\ReachFramework.dll"
                SpecificVersion="false"
                ExternallyResolved="true"
                Private="false" />

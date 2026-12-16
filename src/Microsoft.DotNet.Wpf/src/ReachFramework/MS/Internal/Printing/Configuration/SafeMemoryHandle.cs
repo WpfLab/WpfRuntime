@@ -42,7 +42,10 @@ namespace MS.Internal.PrintWin32Thunk
 
         public static SafeMemoryHandle Create(int byteCount)
         {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(byteCount);
+            if (byteCount <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(byteCount), byteCount, null);
+            }
 
             IntPtr buffer = Marshal.AllocHGlobal(byteCount);
             return new SafeMemoryHandle(buffer, byteCount, ownsHandle: true);

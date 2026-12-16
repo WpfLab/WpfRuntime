@@ -292,7 +292,7 @@ namespace MS.Internal
 
         public void CopyTo(KeyValuePair<TKey, TValue>[] array, int arrayIndex)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(arrayIndex);
+            ArgumentRange.ThrowIfNegative(arrayIndex);
             ArgumentNullException.ThrowIfNull(array);
 
             int count = 0;
@@ -301,7 +301,7 @@ namespace MS.Internal
                 count++;
             }
 
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(arrayIndex, array.Length - count);
+            ArgumentRange.ThrowIfGreaterThan(arrayIndex, array.Length - count);
 
             foreach (KeyValuePair<TKey, TValue> item in this)
             {

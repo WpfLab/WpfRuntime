@@ -90,8 +90,8 @@ namespace System.Windows.Automation.Peers
             if (!IsEnabled())
                 throw new ElementNotEnabledException();
 
-            ArgumentOutOfRangeException.ThrowIfNegative(width);
-            ArgumentOutOfRangeException.ThrowIfNegative(height);
+            ArgumentRange.ThrowIfNegative(width);
+            ArgumentRange.ThrowIfNegative(height);
 
             GridViewColumnHeader header = Owner as GridViewColumnHeader;
             if (header != null)

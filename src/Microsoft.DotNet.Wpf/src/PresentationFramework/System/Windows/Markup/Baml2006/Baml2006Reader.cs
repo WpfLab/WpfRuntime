@@ -145,7 +145,11 @@ namespace System.Windows.Baml2006
 
         override public bool Read()
         {
-            ObjectDisposedException.ThrowIf(IsDisposed, typeof(Baml2006Reader));
+            if (IsDisposed)
+            {
+                throw new ObjectDisposedException(typeof(Baml2006Reader).FullName);
+            }
+
             if (IsEof)
             {
                 return false;

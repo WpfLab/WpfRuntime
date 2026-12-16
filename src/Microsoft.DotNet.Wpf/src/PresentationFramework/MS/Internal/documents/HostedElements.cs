@@ -68,7 +68,10 @@ namespace System.Windows.Documents
         public bool MoveNext()
         {
             // If _textSegments has been disposed, throw exception
-            ObjectDisposedException.ThrowIf(_textSegments == null, typeof(HostedElements));
+            if (_textSegments == null)
+            {
+                throw new ObjectDisposedException(typeof(HostedElements).FullName);
+            }
 
             if (_textSegments.Count == 0)
                 return false;
