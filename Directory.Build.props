@@ -77,7 +77,8 @@
                     }
 
                     Version version;
-                    if (Version.TryParse(Path.GetFileName(directory).Split('-')[0], out version) && version > fallback)
+                    if (Version.TryParse(Path.GetFileName(directory).Split('-')[0], out version) &&
+                        (fallback == null || version > fallback))
                     {
                         fallback = version;
                         Result = path + Path.DirectorySeparatorChar;
