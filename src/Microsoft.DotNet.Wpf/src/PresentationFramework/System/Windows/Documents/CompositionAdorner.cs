@@ -9,6 +9,7 @@
 namespace System.Windows.Documents
 {
     using System.Collections; // ArrayList
+    using System.Collections.Generic;
     using System.Diagnostics;
     using System.Windows.Media; // Brush, Transform
     using System.Windows.Controls; // TextBox
