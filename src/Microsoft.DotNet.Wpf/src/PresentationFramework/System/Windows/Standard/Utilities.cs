@@ -136,6 +136,12 @@ namespace Standard
         /// </remarks>
         public static bool IsPresentationFrameworkVersionLessThan4 => false;
 
+        /// <summary>Convert a Color to a native COLORREF (0x00BBGGRR).  The alpha channel is dropped.</summary>
+        public static uint ColorRefFromColor(Color color)
+        {
+            return (uint)(color.R | (color.G << 8) | (color.B << 16));
+        }
+
         public static BitmapFrame GetBestMatch(IList<BitmapFrame> frames, int width, int height)
         {
             return _GetBestMatch(frames, _GetBitDepth(), width, height);
