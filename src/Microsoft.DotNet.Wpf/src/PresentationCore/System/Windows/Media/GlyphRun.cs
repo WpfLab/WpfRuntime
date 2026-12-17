@@ -30,6 +30,7 @@ using System.Windows.Media.Converters;
 using System.Windows.Media.Composition;
 using System.Windows.Media.TextFormatting;
 using System.Windows.Markup;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using MS.Internal;
 using MS.Internal.FontCache;
@@ -1268,9 +1269,9 @@ namespace System.Windows.Media
 
             if ((_flags & GlyphRunFlags.CacheInkBounds) != 0)
             {
-                if (_inkBoundingBox != null)
+                if (_inkBoundingBox is not null)
                 {
-                    return (Rect)_inkBoundingBox;
+                    return _inkBoundingBox.Value;
                 }
             }
 
@@ -1443,7 +1444,7 @@ namespace System.Windows.Media
 
             if ((_flags & GlyphRunFlags.CacheInkBounds) != 0)
             {
-                _inkBoundingBox = bounds;
+                _inkBoundingBox = new StrongBox<Rect>(bounds);
             }
 
             return bounds;
@@ -2503,7 +2504,7 @@ namespace System.Windows.Media
         private IList<bool>         _caretStops;
         private XmlLanguage         _language;
         private string              _deviceFontName;
-        private object              _inkBoundingBox;    // Used when CacheInkBounds is on
+        private StrongBox<Rect>     _inkBoundingBox;    // Used when CacheInkBounds is on
         private TextFormattingMode      _textFormattingMode;
         private float               _pixelsPerDip = MS.Internal.FontCache.Util.PixelsPerDip;
 
