@@ -101,6 +101,10 @@ jobs:
 
     - name: Build and test package
       id: build-package
+      env:
+        # setup-dotnet appends the cross-architecture subdirectory to DOTNET_INSTALL_DIR.
+        # Workaround for https://github.com/actions/setup-dotnet/issues/814
+        DOTNET_ROOT_X86: 'C:\Program Files (x86)\dotnet\x86'
       working-directory: tested
       run: dotnet "$env:RUNNER_TEMP/wpf-ci-builder/Builder.dll" ci-build --repository . --target package --trusted-sha ${{ github.event.pull_request.base.sha || github.sha }}
 
