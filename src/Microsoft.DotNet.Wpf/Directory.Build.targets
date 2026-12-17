@@ -1,4 +1,10 @@
 <Project>
+  <!-- These C++/CLI libraries use native headers, not the managed WinRT projections.
+       Keep the .NET Windows baseline independent of the Windows SDK selected by VC. -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.vcxproj' And '$(CLRSupport)' == 'NetCore'">
+    <TargetPlatformVersion>7.0</TargetPlatformVersion>
+  </PropertyGroup>
+
   <!-- Let the SDK select installed packs for normal solution builds. -->
   <PropertyGroup Condition="'$(WpfRuntimePinFrameworkPacks)' == 'true' And '$(TargetFramework)' == '$(WpfRuntimeTargetFramework)'">
     <RuntimeFrameworkVersion Condition="'$(RuntimeFrameworkVersion)' == ''">$(WpfRuntimeFrameworkVersion)</RuntimeFrameworkVersion>
