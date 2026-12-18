@@ -217,6 +217,7 @@ namespace System.Windows.Controls
             ComboBox comboBox = (ComboBox)d;
 
             comboBox.HasMouseEnteredItemsHost = false;
+            comboBox._dropDownOpeningMousePosition = null;
 
             bool newValue = (bool) e.NewValue;
             bool oldValue = !newValue;
@@ -230,6 +231,11 @@ namespace System.Windows.Controls
 
             if (newValue)
             {
+                if (comboBox.UsesCenteredDropDown && Mouse.LeftButton == MouseButtonState.Pressed)
+                {
+                    comboBox._dropDownOpeningMousePosition = Mouse.GetPosition(comboBox);
+                }
+
                 // When the drop down opens, take capture
                 Mouse.Capture(comboBox, CaptureMode.SubTree);
 
@@ -272,7 +278,19 @@ namespace System.Windows.Controls
                         ComboBox cb = (ComboBox)arg;
                         if (cb.IsItemsHostVisible)
                         {
-                            cb.NavigateToItem(cb.InternalSelectedInfo, ItemNavigateArgs.Empty, true /* alwaysAtTopOfViewport */);
+                            ItemInfo toShow = cb.InternalSelectedInfo;
+                            if (toShow == null && cb.UsesCenteredDropDown && cb.HasItems)
+                            {
+                                toShow = cb.ItemInfoFromIndex(0);
+                            }
+
+                            cb.NavigateToItem(toShow, ItemNavigateArgs.Empty, true /* alwaysAtTopOfViewport */);
+                        }
+
+                        // Scrolling need not resize the popup, so reposition it after layout.
+                        if (cb.UsesCenteredDropDown)
+                        {
+                            cb.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(cb._dropDownPopup.Reposition));
                         }
                         return null;
                     },
@@ -1254,11 +1272,20 @@ namespace System.Windows.Controls
         // Helper function called by ComboBoxItem when it receives a MouseDown
         internal void NotifyComboBoxItemMouseDown(ComboBoxItem comboBoxItem)
         {
+            _dropDownOpeningMousePosition = null;
         }
 
         // Helper function called by ComboBoxItem when it receives a MouseUp
         internal void NotifyComboBoxItemMouseUp(ComboBoxItem comboBoxItem)
         {
+            // A centered popup can open under the pressed toggle. Releasing there is not an item click.
+            Point? openingPosition = _dropDownOpeningMousePosition;
+            _dropDownOpeningMousePosition = null;
+            if (openingPosition is Point position && position == Mouse.GetPosition(this))
+            {
+                return;
+            }
+
             object item = ItemContainerGenerator.ItemFromContainer(comboBoxItem);
             if (item != null)
             {
@@ -1654,9 +1681,78 @@ namespace System.Windows.Controls
             if (_dropDownPopup != null)
             {
                 _dropDownPopup.Closed += OnPopupClosed;
+
+                // A template can opt into Custom placement without supplying its own callback.
+                if (DependencyPropertyHelper.GetValueSource(_dropDownPopup, Popup.CustomPopupPlacementCallbackProperty).BaseValueSource == BaseValueSource.Default)
+                {
+                    _dropDownPopup.SetCurrentValue(Popup.CustomPopupPlacementCallbackProperty, _dropDownPlacement ??= PlaceDropDown);
+                }
             }
 
             Update();
+        }
+
+        private bool UsesCenteredDropDown => !IsEditable && _dropDownPlacement != null &&
+            _dropDownPopup is { Placement: PlacementMode.Custom } popup && popup.CustomPopupPlacementCallback == _dropDownPlacement;
+
+        // Match WinUI by centering the selected item (or first item) in a non-editable ComboBox.
+        // Popup already applies offsets and passes sizes in screen units.
+        private CustomPopupPlacement[] PlaceDropDown(Size popupSize, Size targetSize, Point offset)
+        {
+            double x = FlowDirection == FlowDirection.RightToLeft ? -popupSize.Width : 0;
+
+            if (!IsEditable && TryGetDropDownCenterItemMiddle(popupSize, out double itemMiddle))
+            {
+                return new[]
+                {
+                    new CustomPopupPlacement(new Point(x, targetSize.Height / 2 - itemMiddle), PopupPrimaryAxis.None),
+                };
+            }
+
+            return new[]
+            {
+                new CustomPopupPlacement(new Point(x, targetSize.Height), PopupPrimaryAxis.Horizontal),
+                new CustomPopupPlacement(new Point(x, -popupSize.Height), PopupPrimaryAxis.Horizontal),
+            };
+        }
+
+        // Use layout offsets so the Fluent slide animation does not affect placement.
+        private bool TryGetDropDownCenterItemMiddle(Size popupSize, out double itemMiddle)
+        {
+            itemMiddle = 0;
+            if (_dropDownPopup?.Child is not UIElement child || child.RenderSize.Height <= 0 || popupSize.Height <= 0 || !HasItems)
+            {
+                return false;
+            }
+
+            int index = SelectedIndex;
+            if (index < 0 || index >= Items.Count)
+            {
+                index = 0;
+            }
+
+            if (ItemContainerGenerator.ContainerFromIndex(index) is not UIElement item ||
+                !item.IsArrangeValid || item.RenderSize.Height <= 0)
+            {
+                return false;
+            }
+
+            double top = 0;
+            DependencyObject current = item;
+            while (current != child)
+            {
+                if (current is not Visual visual)
+                {
+                    return false;
+                }
+
+                top += VisualTreeHelper.GetOffset(visual).Y;
+                current = VisualTreeHelper.GetParent(visual);
+            }
+
+            double middle = Math.Clamp(top + item.RenderSize.Height / 2, 0, child.RenderSize.Height);
+            itemMiddle = middle * popupSize.Height / child.RenderSize.Height;
+            return true;
         }
 
         internal override void OnTemplateChangedInternal(FrameworkTemplate oldTemplate, FrameworkTemplate newTemplate)
@@ -1772,6 +1868,8 @@ namespace System.Windows.Controls
         /// <param name="e"></param>
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
         {
+            _dropDownOpeningMousePosition = null;
+
             // Ignore the first mouse button up if we haven't gone over the popup yet
             // And ignore all mouse ups over the items host.
             if (HasMouseEnteredItemsHost && !IsMouseOverItemsHost)
@@ -2029,6 +2127,8 @@ namespace System.Windows.Controls
 
         private TextBox _editableTextBoxSite;
         private Popup _dropDownPopup;
+        private CustomPopupPlacementCallback _dropDownPlacement;
+        private Point? _dropDownOpeningMousePosition;
         private int _textBoxSelectionStart; // the location of selection before call to TextUpdated.
         private BitVector32 _cacheValid = new BitVector32(0);   // Condense boolean bits
         private ItemInfo _highlightedInfo; // info about the ComboBoxItem which is "highlighted"
