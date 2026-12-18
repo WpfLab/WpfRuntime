@@ -696,8 +696,8 @@ namespace MS.Internal.Documents
         /// <param name="count"></param>
         private void ValidatePaginationArgs(int start, int count)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(start);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+            ArgumentRange.ThrowIfNegative(start);
+            ArgumentRange.ThrowIfNegativeOrZero(count);
         }
 
         /// <summary>
@@ -755,8 +755,8 @@ namespace MS.Internal.Documents
         private PageCacheChange AddRange(int start, int count)
         {
             //Make sure we're in range.
-            ArgumentOutOfRangeException.ThrowIfNegative(start);
-            ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+            ArgumentRange.ThrowIfNegative(start);
+            ArgumentRange.ThrowIfLessThan(count, 1);
 
             Invariant.Assert(_defaultPageSize != Size.Empty, "Default Page Size is Empty.");
 
@@ -790,8 +790,8 @@ namespace MS.Internal.Documents
         private PageCacheChange UpdateEntry(int index, PageCacheEntry newEntry)
         {
             //Make sure we're in range.
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _cache.Count);
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(index, _cache.Count);
+            ArgumentRange.ThrowIfNegative(index);
 
             Invariant.Assert(newEntry.PageSize != Size.Empty, "Updated entry newEntry has Empty PageSize.");
 
@@ -817,10 +817,10 @@ namespace MS.Internal.Documents
         private PageCacheChange DirtyRange(int start, int count)
         {
             //Make sure we're in range.
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(start, _cache.Count);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(start, _cache.Count);
 
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(count, _cache.Count - start);
-            ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+            ArgumentRange.ThrowIfGreaterThan(count, _cache.Count - start);
+            ArgumentRange.ThrowIfLessThan(count, 1);
 
             Invariant.Assert(_defaultPageSize != Size.Empty, "Default Page Size is Empty.");
 

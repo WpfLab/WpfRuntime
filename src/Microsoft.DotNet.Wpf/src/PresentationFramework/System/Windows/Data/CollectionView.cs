@@ -545,8 +545,8 @@ namespace System.Windows.Data
         {
             VerifyRefreshNotDeferred();
 
-            ArgumentOutOfRangeException.ThrowIfLessThan(position, -1);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(position, Count);
+            ArgumentRange.ThrowIfLessThan(position, -1);
+            ArgumentRange.ThrowIfGreaterThan(position, Count);
 
             // ignore request to move onto the placeholder
             IEditableCollectionView ecv = this as IEditableCollectionView;
@@ -662,7 +662,7 @@ namespace System.Windows.Data
         public virtual object GetItemAt(int index)
         {
             // only check lower bound because Count could be expensive
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentRange.ThrowIfNegative(index);
 
             return EnumerableWrapper[index];
         }

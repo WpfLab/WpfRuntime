@@ -81,7 +81,7 @@
 		  AfterTargets="ResolveReferences"
 		  Condition="'$(RepoWpfConsumerEnabled)' == 'true'">
 	<ItemGroup>
-	  <_RepoWpfCompileReference Include="$(ArtifactsDir)obj\%(RepoWpfCompileAssembly.Identity)\$(RepoWpfPlatform)\$(RepoWpfConfiguration)\$(RepoWpfTargetFramework)\ref\%(RepoWpfCompileAssembly.Identity).dll" />
+	  <_RepoWpfCompileReference Include="$(ArtifactsDir)obj\$(RepoWpfTargetFramework)\%(RepoWpfCompileAssembly.Identity)\$(RepoWpfPlatform)\$(RepoWpfConfiguration)\$(RepoWpfTargetFramework)\ref\%(RepoWpfCompileAssembly.Identity).dll" />
 	</ItemGroup>
 
 	<Error Condition="'$(DesignTimeBuild)' != 'true' And !Exists('%(_RepoWpfCompileReference.Identity)')"

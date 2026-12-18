@@ -605,7 +605,7 @@ namespace System.Windows.Documents
                 throw new ArgumentException("array");
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(arrayIndex);
+            ArgumentRange.ThrowIfNegative(arrayIndex);
 
             if (arrayIndex > array.Length)
             {

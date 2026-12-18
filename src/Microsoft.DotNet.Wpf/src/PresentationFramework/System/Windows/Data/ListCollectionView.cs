@@ -199,8 +199,8 @@ namespace System.Windows.Data
         {
             VerifyRefreshNotDeferred();
 
-            ArgumentOutOfRangeException.ThrowIfLessThan(position, -1);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(position, InternalCount);
+            ArgumentRange.ThrowIfLessThan(position, -1);
+            ArgumentRange.ThrowIfGreaterThan(position, InternalCount);
 
 
             if (position != CurrentPosition || !IsCurrentInSync)

@@ -184,14 +184,14 @@ namespace System.Windows.Markup
         /// <param name="position">Absolute position in the stream</param>
         internal void UpdateReaderLength(long position)
         {
-            ArgumentOutOfRangeException.ThrowIfLessThan(position, ReadLength);
+            ArgumentRange.ThrowIfLessThan(position, ReadLength);
 #if DEBUG
             Debug.Assert(!WriteComplete,"UpdateReaderLength called after close");
 #endif
 
             ReadLength = position;
 
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(position, WriteLength);
+            ArgumentRange.ThrowIfGreaterThan(position, WriteLength);
 
             // safe for them to check and remove unused buffers.
             CheckIfCanRemoveFromArrayList(position,WriterBufferArrayList,
@@ -222,7 +222,7 @@ namespace System.Windows.Markup
         /// <returns></returns>
         internal int Read(byte[] buffer, int offset, int count)
         {
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(count, ReadLength - ReadPosition);
+            ArgumentRange.ThrowIfGreaterThan((long)count, ReadLength - ReadPosition, nameof(count));
             int bufferOffset;
             int bufferIndex;
 

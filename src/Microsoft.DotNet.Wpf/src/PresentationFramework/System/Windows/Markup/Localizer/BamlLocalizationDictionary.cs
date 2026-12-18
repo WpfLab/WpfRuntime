@@ -282,7 +282,7 @@ namespace System.Windows.Markup.Localizer
         public void CopyTo(DictionaryEntry[] array, int arrayIndex)
         {
             ArgumentNullException.ThrowIfNull(array);
-            ArgumentOutOfRangeException.ThrowIfNegative(arrayIndex);
+            ArgumentRange.ThrowIfNegative(arrayIndex);
 
             if (arrayIndex >= array.Length)
             {

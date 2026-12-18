@@ -14,51 +14,51 @@ internal static class CompareService
     /// </summary>
     public static int Run(BuilderContext context, bool reportOnly = false)
     {
-        var builderOutputDir = context.BuilderOutputDir;
-        var stagingDir = context.StagingDir;
-        var repoRoot = context.RepoRoot;
-        var packagePaths = NuGetPackageService.ReadPackagePaths(builderOutputDir);
-        if (!packagePaths.TryGetValue("ref", out var refPackageRoot))
+        var packagePaths = NuGetPackageService.ReadPackagePaths(context.BuilderOutputDir);
+        var exitCode = 0;
+        foreach (var targetFramework in WpfRuntimeDefinition.TargetFrameworks)
         {
-            Log.Error("Reference package path not found in PackagePaths.txt; cannot compare");
-            return 1;
+            Log.Step($"Comparing {targetFramework} against official reference assemblies...");
+            var frameworkPackages = WpfRuntimeDefinition.GetPackagePathsForFramework(packagePaths, targetFramework);
+            if (!frameworkPackages.TryGetValue("ref", out var refPackageRoot))
+            {
+                Log.Error($"Reference package path not found in PackagePaths.txt for {targetFramework}");
+                exitCode = 1;
+                continue;
+            }
+
+            exitCode |= CompareFramework(context, targetFramework, refPackageRoot, reportOnly);
         }
 
-        // Official ref assemblies: <pkg>/ref/net8.0/
-        var refDir = Path.Join(refPackageRoot, "ref", "net8.0");
+        return exitCode;
+    }
+
+    private static int CompareFramework
+        (BuilderContext context, string targetFramework, string refPackageRoot, bool reportOnly)
+    {
+        var refDir = Path.Join(refPackageRoot, "ref", targetFramework);
         if (!Directory.Exists(refDir))
         {
             Log.Error($"Official ref directory not found: {refDir}");
             return 1;
         }
 
-        // Our reference assemblies: staging/ref/net8.0/ (after build) or artifacts/bin (fallback)
-        var ourDir = Path.Join(stagingDir, "ref", "net8.0");
-        if (!Directory.Exists(ourDir))
+        var ourDir = Path.Join(context.StagingDir, targetFramework, "ref", targetFramework);
+        var builtPaths = Directory.Exists(ourDir) ? Directory.GetFiles(ourDir, "*.dll") : [];
+        if (builtPaths.Length == 0)
         {
-            Log.Warn($"Staging dir not found: {ourDir}; looking in artifacts/bin...");
-            var artifactsBin = Path.Join(repoRoot, "artifacts", "bin");
-            if (Directory.Exists(artifactsBin))
+            Log.Warn($"No staged reference DLLs in {ourDir}; looking in artifacts/bin...");
+            builtPaths = AssemblyCollector.CollectReferenceDlls(context.RepoRoot, context.ArtifactsDir, targetFramework)
+                .Values.ToArray();
+            if (builtPaths.Length == 0)
             {
-                // Collect from artifacts into a temporary dictionary for comparison
-                var collected = AssemblyCollector.CollectReferenceDlls(repoRoot, Path.Join(repoRoot, "artifacts"));
-                if (collected.Count == 0)
-                {
-                    Log.Error("No built DLLs found; run a build first");
-                    return 1;
-                }
-
-                ourDir = Path.GetDirectoryName(collected.First().Value)!;
-            }
-            else
-            {
-                Log.Error("No built DLLs found; run a build first");
+                Log.Error($"No built DLLs found for {targetFramework}; run a build first");
                 return 1;
             }
         }
 
         // WPF assemblies we care about
-        var wpfAssemblies = WpfRuntimeDefinition.ReadRuntimeAssemblyNames(repoRoot);
+        var wpfAssemblies = WpfRuntimeDefinition.ReadRuntimeAssemblyNames(context.RepoRoot);
         wpfAssemblies.Add("System.Printing");
 
         // Get official DLL list (filter to WPF-relevant only)
@@ -74,7 +74,7 @@ internal static class CompareService
 
         // Get our DLL list
         var ourDlls = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        foreach (var dll in Directory.GetFiles(ourDir, "*.dll"))
+        foreach (var dll in builtPaths)
         {
             var name = Path.GetFileNameWithoutExtension(dll);
             if (wpfAssemblies.Contains(name))

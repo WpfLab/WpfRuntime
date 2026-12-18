@@ -516,8 +516,8 @@ namespace MS.Internal.Documents
                 throw new InvalidOperationException(SR.UndoServiceDisabled);
             }
 
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(count, UndoCount);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+            ArgumentRange.ThrowIfGreaterThan(count, UndoCount);
+            ArgumentRange.ThrowIfNegativeOrZero(count);
 
             if (State != UndoState.Normal)
             {
@@ -581,8 +581,8 @@ namespace MS.Internal.Documents
                 throw new InvalidOperationException(SR.UndoServiceDisabled);
             }
 
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(count, RedoStack.Count);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+            ArgumentRange.ThrowIfGreaterThan(count, RedoStack.Count);
+            ArgumentRange.ThrowIfNegativeOrZero(count);
 
             if (State != UndoState.Normal)
             {

@@ -68,12 +68,29 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
 
-    - name: Setup .NET SDKs
+    - name: Setup .NET SDKs (x86)
       uses: actions/setup-dotnet@v6
+      env:
+        DOTNET_INSTALL_DIR: 'C:\Program Files (x86)\dotnet'
       with:
+        architecture: x86
         dotnet-version: |
+          6.0.x
           8.0.x
           9.0.x
+          10.0.x
+          11.0.x
+
+    - name: Setup .NET SDKs (x64)
+      uses: actions/setup-dotnet@v6
+      with:
+        architecture: x64
+        dotnet-version: |
+          6.0.x
+          8.0.x
+          9.0.x
+          10.0.x
+          11.0.x
 
     - name: Add MSBuild to PATH
       uses: microsoft/setup-msbuild@v3
@@ -84,6 +101,10 @@ jobs:
 
     - name: Build and test package
       id: build-package
+      env:
+        # setup-dotnet appends the cross-architecture subdirectory to DOTNET_INSTALL_DIR.
+        # Workaround for https://github.com/actions/setup-dotnet/issues/814
+        DOTNET_ROOT_X86: 'C:\Program Files (x86)\dotnet\x86'
       working-directory: tested
       run: dotnet "$env:RUNNER_TEMP/wpf-ci-builder/Builder.dll" ci-build --repository . --target package --trusted-sha ${{ github.event.pull_request.base.sha || github.sha }}
 

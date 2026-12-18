@@ -125,10 +125,10 @@ namespace System.Windows.Automation.Peers
         /// </summary>
         IRawElementProviderSimple IGridProvider.GetItem(int row, int column)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(row);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, ((IGridProvider)this).RowCount);
-            ArgumentOutOfRangeException.ThrowIfNegative(column);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(column, ((IGridProvider)this).ColumnCount);
+            ArgumentRange.ThrowIfNegative(row);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(row, ((IGridProvider)this).RowCount);
+            ArgumentRange.ThrowIfNegative(column);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(column, ((IGridProvider)this).ColumnCount);
 
             int currentRow = 0;
 

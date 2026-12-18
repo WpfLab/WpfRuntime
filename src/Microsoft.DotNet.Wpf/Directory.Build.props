@@ -1,0 +1,19 @@
+<Project>
+  <Import Project="..\..\eng\WpfRuntimeTargetFramework.props" Condition="'$(_WpfRuntimeTargetFrameworkImported)' != 'true'" />
+
+  <!-- Arcade derives project paths from BaseIntermediateOutputPath during import. -->
+  <PropertyGroup>
+    <WpfRuntimeIntermediateRoot Condition="'$(ArtifactsDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', 'artifacts', 'obj', '$(WpfRuntimeTargetFramework)'))</WpfRuntimeIntermediateRoot>
+    <WpfRuntimeIntermediateRoot Condition="'$(ArtifactsDir)' != ''">$([MSBuild]::NormalizeDirectory('$(ArtifactsDir)', 'obj', '$(WpfRuntimeTargetFramework)'))</WpfRuntimeIntermediateRoot>
+    <OutDirName Condition="'$(OutDirName)' == ''">$(MSBuildProjectName)</OutDirName>
+    <BaseIntermediateOutputPath Condition="'$(BaseIntermediateOutputPath)' == ''">$(WpfRuntimeIntermediateRoot)$(OutDirName)\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+  <Import Project="..\..\Directory.Build.props" />
+
+  <PropertyGroup>
+    <TargetFramework>$(WpfRuntimeTargetFramework)</TargetFramework>
+    <ArtifactsObjDir>$(WpfRuntimeIntermediateRoot)</ArtifactsObjDir>
+    <IntDir Condition="'$(MSBuildProjectExtension)' == '.vcxproj'">$(IntermediateOutputPath)</IntDir>
+  </PropertyGroup>
+</Project>

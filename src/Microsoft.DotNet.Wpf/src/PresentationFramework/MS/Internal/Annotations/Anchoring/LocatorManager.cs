@@ -417,8 +417,8 @@ namespace MS.Internal.Annotations.Anchoring
             ContentLocator realLocator = locator as ContentLocator;
             if (realLocator != null)
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(offset);
-                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(offset, realLocator.Parts.Count);
+                ArgumentRange.ThrowIfNegative(offset);
+                ArgumentRange.ThrowIfGreaterThanOrEqual(offset, realLocator.Parts.Count);
             }
 
             return InternalResolveLocator(locator, offset, startNode, false /*skipStartNode*/, out attachmentLevel);

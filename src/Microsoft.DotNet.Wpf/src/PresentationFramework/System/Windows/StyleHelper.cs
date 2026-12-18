@@ -5442,7 +5442,7 @@ namespace System.Windows
                 return null;
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(childIndex);
+            ArgumentRange.ThrowIfNegative(childIndex);
 
             DependencyObject child = styledChildren[childIndex - 1];
 

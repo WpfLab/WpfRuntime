@@ -962,7 +962,10 @@ namespace System.Windows.Xps.Packaging
 
         private void CheckDisposed()
         {
-            ObjectDisposedException.ThrowIf(_disposed, typeof(XpsDocument));
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(typeof(XpsDocument).FullName);
+            }
         }
 
         #region INode implementation

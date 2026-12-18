@@ -16,6 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="$(WpfSourceDir)PresentationFramework\MS\Internal\ExperimentalAttribute.cs" />
     <Compile Include="PresentationFramework.cs" />
   </ItemGroup>
 

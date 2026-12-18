@@ -551,7 +551,7 @@ namespace System.Windows.Controls
         /// </summary>
         protected override Visual GetVisualChild(int index)
         {
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, this.VisualChildrenCount);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(index, this.VisualChildrenCount);
 
             return _visualChildren[index];
         }

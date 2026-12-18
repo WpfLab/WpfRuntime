@@ -428,7 +428,7 @@ namespace MS.Internal.Documents
         {
             if (!DoubleUtil.AreClose(scale, Scale))
             {
-                ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(scale, 0.0);
+                ArgumentRange.ThrowIfLessThanOrEqual(scale, 0.0);
 
                 if (!Helper.IsDoubleValid(scale))
                 {
@@ -445,7 +445,7 @@ namespace MS.Internal.Documents
         /// <param name="columns"></param>
         public void SetColumns(int columns)
         {
-            ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
+            ArgumentRange.ThrowIfLessThan(columns, 1);
 
             //Perf Tracing - Mark Layout Change Start
             EventTrace.EasyTraceEvent(EventTrace.Keyword.KeywordXPS, EventTrace.Event.WClientDRXLayoutBegin);
@@ -459,7 +459,7 @@ namespace MS.Internal.Documents
         /// <param name="columns"></param>
         public void FitColumns(int columns)
         {
-            ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
+            ArgumentRange.ThrowIfLessThan(columns, 1);
 
             //Perf Tracing - Mark Layout Change Start
             EventTrace.EasyTraceEvent(EventTrace.Keyword.KeywordXPS, EventTrace.Event.WClientDRXLayoutBegin);
@@ -2690,8 +2690,8 @@ namespace MS.Internal.Documents
         private double GetHorizontalOffsetForPage(RowInfo row, int pageNumber)
         {
             ArgumentNullException.ThrowIfNull(row);
-            ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, row.FirstPage);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(pageNumber, row.FirstPage + row.PageCount);
+            ArgumentRange.ThrowIfLessThan(pageNumber, row.FirstPage);
+            ArgumentRange.ThrowIfGreaterThan(pageNumber, row.FirstPage + row.PageCount);
 
             //Rows are centered if the content has varying page sizes,
             //Left-aligned otherwise.

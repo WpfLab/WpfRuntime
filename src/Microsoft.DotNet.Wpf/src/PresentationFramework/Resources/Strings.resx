@@ -195,6 +195,18 @@
   <data name="ArrangeReentrancyInvalid" xml:space="preserve">
     <value>Cannot call method while arrange is in progress.</value>
   </data>
+  <data name="ArgumentRangeGreaterThan" xml:space="preserve">
+    <value>'{0}' must be greater than {1}.</value>
+  </data>
+  <data name="ArgumentRangeGreaterThanOrEqual" xml:space="preserve">
+    <value>'{0}' must be greater than or equal to {1}.</value>
+  </data>
+  <data name="ArgumentRangeLessThan" xml:space="preserve">
+    <value>'{0}' must be less than {1}.</value>
+  </data>
+  <data name="ArgumentRangeLessThanOrEqual" xml:space="preserve">
+    <value>'{0}' must be less than or equal to {1}.</value>
+  </data>
   <data name="AssemblyIdNegative" xml:space="preserve">
     <value>An internal error was encountered parsing BAML content: assemblyId should be negative.</value>
   </data>

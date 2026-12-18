@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AssemblyName>ReachFramework</AssemblyName>
     <PackageId>ReachFramework-ref</PackageId>
@@ -62,7 +62,7 @@
   </ItemGroup>
   <ItemGroup>
       <Reference Include="System.Printing"
-                     HintPath="$(MSBuildThisFileDirectory)..\..\..\..\..\artifacts\obj\System.Printing-ref\$(WpfBridgePlatform)\$(Configuration)\$(TargetFramework)\ref\System.Printing.dll"
+                     HintPath="$(WpfRuntimeIntermediateRoot)System.Printing-ref\$(WpfBridgePlatform)\$(Configuration)\$(TargetFramework)\ref\System.Printing.dll"
                      SpecificVersion="false"
                      ExternallyResolved="true"
                      Private="false" />

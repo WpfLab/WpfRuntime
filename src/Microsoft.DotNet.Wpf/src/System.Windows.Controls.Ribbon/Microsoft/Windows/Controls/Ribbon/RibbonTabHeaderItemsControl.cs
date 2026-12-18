@@ -131,8 +131,10 @@ namespace Microsoft.Windows.Controls.Ribbon
         /// <param name="index"></param>
         internal void ScrollIntoView(int index)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Items.Count);
+            if (index < 0 || index >= Items.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), index, null);
+            }
 
             if (ItemContainerGenerator.Status == GeneratorStatus.ContainersGenerated)
             {

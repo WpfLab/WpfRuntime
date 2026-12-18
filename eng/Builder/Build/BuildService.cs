@@ -74,7 +74,8 @@ internal static class BuildService
         var presentationBuildTasksBuilds = new[]
         {
             (OutputPlatform: "x64", TargetFramework: "net472"),
-            (OutputPlatform: "x64", TargetFramework: "net8.0"),
+            (OutputPlatform: "x64", TargetFramework: "net6.0"),
+            (OutputPlatform: "x64", TargetFramework: WpfRuntimeDefinition.DefaultTargetFramework),
             (OutputPlatform: "x86", TargetFramework: "net472"),
         };
         foreach (var build in presentationBuildTasksBuilds)
@@ -122,16 +123,68 @@ internal static class BuildService
             return 1;
         }
 
+        var packagePaths = NuGetPackageService.ReadPackagePaths(context.BuilderOutputDir);
+        var milPackagePaths = WpfRuntimeDefinition.GetPackagePathsForFramework(packagePaths, "net8.0");
+        foreach (var targetFramework in WpfRuntimeDefinition.TargetFrameworks)
+        {
+            var frameworkPackagePaths = WpfRuntimeDefinition.GetPackagePathsForFramework(packagePaths, targetFramework);
+            if (!frameworkPackagePaths.TryGetValue("ref", out var refPackageRoot))
+            {
+                Log.Error($"Official reference package path not found for {targetFramework}");
+                return 1;
+            }
+
+            var officialRefDir = Path.Join(refPackageRoot, "ref", targetFramework);
+            if (!Directory.Exists(officialRefDir))
+            {
+                Log.Error($"Official ref directory not found: {officialRefDir}");
+                return 1;
+            }
+
+            var packRoot = Directory.GetParent(refPackageRoot)?.Parent;
+            if (packRoot is null)
+            {
+                Log.Error($"Invalid reference package path: {refPackageRoot}");
+                return 1;
+            }
+
+            BuildRuntimeProjects(context, msbuildExe, projectsToBuild, targetFramework, packRoot.FullName, failedProjects);
+            if (failedProjects.Count > 0)
+            {
+                return 2;
+            }
+
+            if (!StageRuntimeAssemblies(context, targetFramework, frameworkPackagePaths, milPackagePaths))
+            {
+                return 1;
+            }
+        }
+
+        return Pack(context, version, startTime);
+    }
+
+    private static void BuildRuntimeProjects
+    (
+        BuilderContext context,
+        string msbuildExe,
+        string[] projectsToBuild,
+        string targetFramework,
+        string packRoot,
+        List<string> failedProjects
+    )
+    {
         foreach (var platform in new[] { "x64", "x86" })
         {
-            Log.Info($"  --- Building {platform} runtime assemblies ---");
+            var buildName = $"{platform}-{targetFramework}";
+            Log.Info($"  --- Building {buildName} runtime assemblies ---");
 
             foreach (var projectPath in projectsToBuild)
             {
                 if (!File.Exists(projectPath))
                 {
-                    Log.Warn($"Project not found, skipping: {projectPath}");
-                    continue;
+                    Log.Error($"Project not found: {projectPath}");
+                    failedProjects.Add(projectPath);
+                    return;
                 }
 
                 var projectName = Path.GetFileNameWithoutExtension(projectPath);
@@ -139,10 +192,24 @@ internal static class BuildService
                     (".vcxproj", StringComparison.OrdinalIgnoreCase)
                     ? "Win32"
                     : platform;
-                Log.Info($"  Building {projectName} ({platform})...");
+                Log.Info($"  Building {projectName} ({buildName})...");
 
-                var logPath = MsBuildService.GetBuildLogPath(context.BuildLogsDir, projectName, platform);
-                var arguments = GetRuntimeBuildArguments(projectPath, projectPlatform, logPath);
+                if (projectName == "DirectWriteForwarder")
+                {
+                    // Unqualified C++/CLI outputs are shared between framework builds.
+                    var projectDir = Path.Join(context.ArtifactsDir, "bin", projectName);
+                    foreach (var nativePlatform in platform == "x86" ? new[] { "x86", "Win32" } : [platform])
+                    {
+                        var outputPath = Path.Join(projectDir, nativePlatform, "Release", $"{projectName}.dll");
+                        if (File.Exists(outputPath))
+                        {
+                            File.Delete(outputPath);
+                        }
+                    }
+                }
+
+                var logPath = MsBuildService.GetBuildLogPath(context.BuildLogsDir, projectName, buildName);
+                var arguments = GetRuntimeBuildArguments(projectPath, projectPlatform, logPath, targetFramework, packRoot);
                 var result = ProcessRunner.Run(msbuildExe, arguments, context.RepoRoot);
                 if (result.ExitCode == 0)
                 {
@@ -150,67 +217,62 @@ internal static class BuildService
                 }
 
                 MsBuildService.LogBuildFailure
-                    (projectName, platform, msbuildExe, arguments, context.RepoRoot, logPath, result);
-                failedProjects.Add($"{projectName} ({platform})");
+                    (projectName, buildName, msbuildExe, arguments, context.RepoRoot, logPath, result);
+                failedProjects.Add($"{projectName} ({buildName})");
+                return;
             }
         }
+    }
 
-        if (failedProjects.Count > 0)
-        {
-            Log.Warn
-            (
-                $"The following projects failed to build (their DLLs will be skipped): {string.Join(", ", failedProjects)}"
-            );
-            Log.Warn($"Diagnostic MSBuild logs: {context.BuildLogsDir}");
-        }
-        else
-        {
-            Log.Info("All projects built successfully");
-        }
-
-        Log.Step("Collecting reference assemblies...");
-        var referenceDlls = AssemblyCollector.CollectReferenceDlls(context.RepoRoot, context.ArtifactsDir);
+    private static bool StageRuntimeAssemblies
+        (BuilderContext context, string targetFramework, Dictionary<string, string> packagePaths,
+            IReadOnlyDictionary<string, string> milPackagePaths)
+    {
+        var frameworkStagingDir = Path.Join(context.StagingDir, targetFramework);
+        Log.Step($"Collecting {targetFramework} reference assemblies...");
+        var referenceDlls = AssemblyCollector.CollectReferenceDlls(context.RepoRoot, context.ArtifactsDir, targetFramework);
         if (referenceDlls.Count == 0)
         {
-            Log.Error("No reference assemblies found; please check build artifacts");
-            return 1;
+            Log.Error($"No reference assemblies found for {targetFramework}; please check build artifacts");
+            return false;
         }
 
-        var refDir = Path.Join(context.StagingDir, "ref", "net8.0");
+        var refDir = Path.Join(frameworkStagingDir, "ref", targetFramework);
         Directory.CreateDirectory(refDir);
         foreach (var (name, sourcePath) in referenceDlls)
         {
             File.Copy(sourcePath, Path.Join(refDir, name), overwrite: true);
-            Log.Info($"  ref/net8.0/{name}");
+            Log.Info($"  {targetFramework}/ref/{targetFramework}/{name}");
         }
 
-        Log.Step("Collecting architecture-specific runtime assemblies...");
+        Log.Step($"Collecting {targetFramework} architecture-specific runtime assemblies...");
         foreach (var (rid, platform) in new[] { ("win-x64", "x64"), ("win-x86", "x86") })
         {
-            var runtimeDlls = AssemblyCollector.CollectRuntimeDlls(context.RepoRoot, context.ArtifactsDir, platform);
+            var runtimeDlls = AssemblyCollector.CollectRuntimeDlls
+                (context.RepoRoot, context.ArtifactsDir, platform, targetFramework);
             if (runtimeDlls.Count == 0)
             {
-                Log.Error($"No runtime assemblies found for {rid}; please check build artifacts");
-                return 1;
+                Log.Error($"No runtime assemblies found for {targetFramework}/{rid}; please check build artifacts");
+                return false;
             }
 
             try
             {
                 AssemblyCollector.ValidateRuntimeAssemblyVersions
-                    (runtimeDlls, PackageMetadata.RuntimeAssemblyVersion, rid);
+                    (runtimeDlls, PackageMetadata.RuntimeAssemblyVersion, $"{targetFramework}/{rid}");
             }
             catch (InvalidOperationException exception)
             {
                 Log.Error(exception.Message);
-                return 1;
+                return false;
             }
 
-            var runtimeLibDir = Path.Join(context.StagingDir, "runtimes", rid, "lib", "net8.0");
+            var runtimeLibDir = Path.Join(frameworkStagingDir, "runtimes", rid, "lib", targetFramework);
             Directory.CreateDirectory(runtimeLibDir);
             foreach (var (name, sourcePath) in runtimeDlls)
             {
                 File.Copy(sourcePath, Path.Join(runtimeLibDir, name), overwrite: true);
-                Log.Info($"  runtimes/{rid}/lib/net8.0/{name}");
+                Log.Info($"  {targetFramework}/runtimes/{rid}/lib/{targetFramework}/{name}");
 
                 var pdbSourcePath = AssemblyCollector.GetPdbPath(sourcePath);
                 if (pdbSourcePath is null)
@@ -220,31 +282,42 @@ internal static class BuildService
 
                 var pdbName = Path.GetFileName(pdbSourcePath);
                 File.Copy(pdbSourcePath, Path.Join(runtimeLibDir, pdbName), overwrite: true);
-                Log.Info($"  runtimes/{rid}/lib/net8.0/{pdbName} (symbols)");
+                Log.Info($"  {targetFramework}/runtimes/{rid}/lib/{targetFramework}/{pdbName} (symbols)");
             }
         }
 
-        Log.Step("Collecting native DLLs...");
-        var packagePaths = NuGetPackageService.ReadPackagePaths(context.BuilderOutputDir);
-        var runtimesDir = Path.Join(context.StagingDir, "runtimes");
-        NuGetPackageService.CopyNativeDllsFromPackage
-            (packagePaths, "win-x64", Path.Join(runtimesDir, "win-x64", "native"));
-        NuGetPackageService.CopyNativeDllsFromPackage
-            (packagePaths, "win-x86", Path.Join(runtimesDir, "win-x86", "native"));
-        NuGetPackageService.CopyIjwHostFromPackage
-        (
-            packagePaths,
-            "win-x64",
-            Path.Join(runtimesDir, "win-x64", "native"),
-            Path.Join(runtimesDir, "win-x64", "lib", "net8.0")
-        );
-        NuGetPackageService.CopyIjwHostFromPackage
-        (
-            packagePaths,
-            "win-x86",
-            Path.Join(runtimesDir, "win-x86", "native"),
-            Path.Join(runtimesDir, "win-x86", "lib", "net8.0")
-        );
+        Log.Step($"Collecting {targetFramework} native DLLs...");
+        foreach (var rid in new[] { "win-x64", "win-x86" })
+        {
+            if (!packagePaths.TryGetValue(rid, out var packageRoot) ||
+                !Directory.Exists(Path.Join(packageRoot, "runtimes", rid, "native")))
+            {
+                Log.Error($"Official native assets not found for {targetFramework}/{rid}");
+                return false;
+            }
+
+            var runtimeDir = Path.Join(frameworkStagingDir, "runtimes", rid);
+            var nativeDir = Path.Join(runtimeDir, "native");
+            if (!milPackagePaths.TryGetValue(rid, out var milPackageRoot))
+            {
+                Log.Error($"Official .NET 8 MIL package not found for {rid}");
+                return false;
+            }
+
+            NuGetPackageService.CopyNativeDllsFromPackage(packagePaths, rid, nativeDir, milPackageRoot);
+            NuGetPackageService.CopyIjwHostFromPackage
+                (packagePaths, rid, nativeDir, Path.Join(runtimeDir, "lib", targetFramework));
+        }
+
+        return true;
+    }
+
+    private static int Pack(BuilderContext context, string version, long startTime)
+    {
+        Log.Info("All projects built successfully");
+
+        Log.Step("Comparing against official Microsoft.WindowsDesktop.App.Ref...");
+        CompareService.Run(context, reportOnly: true);
 
         Log.Step("Generating .nuspec and packing...");
         Log.Info($"  Package version: {version}");
@@ -274,25 +347,24 @@ internal static class BuildService
         var allSymbolsArchivePath = NuGetPackageService.CreateAllSymbolsArchive
             (context.ArtifactsDir, version, context.NupkgOutputDir);
 
-        Log.Step("Comparing against official Microsoft.WindowsDesktop.App.Ref...");
-        CompareService.Run(context, reportOnly: true);
-
         var elapsed = Stopwatch.GetElapsedTime(startTime);
         Log.Info("========================================");
         Log.Info($"Build complete! Elapsed: {elapsed.TotalSeconds:F1}s");
         Log.Info($"NuGet package: {nupkgPath}");
         Log.Info($"NuGet symbol package: {snupkgPath}");
         Log.Info($"All-symbols archive: {allSymbolsArchivePath}");
-        return failedProjects.Count > 0 ? 2 : 0;
+        return 0;
     }
 
     internal static string GetRuntimeBuildArguments
     (
         string projectPath,
         string platform,
-        string logPath
+        string logPath,
+        string targetFramework = WpfRuntimeDefinition.DefaultTargetFramework,
+        string? packRoot = null
     ) =>
-        $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform={platform} /p:WpfRuntimeAssemblyVersion={PackageMetadata.RuntimeAssemblyVersion} /p:DebugSymbols=true /p:DebugType=portable /p:UsePrebuiltPresentationBuildTasks=true /p:BuildPresentationBuildTasksOnDemand=false /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
+        $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform={platform} /p:WpfRuntimeAssemblyVersion={PackageMetadata.RuntimeAssemblyVersion} /p:DebugSymbols=true /p:DebugType=portable /p:WpfRuntimePinFrameworkPacks=true /p:WpfRuntimePackRoot=\"{packRoot}\" /p:WpfRuntimeTargetFramework={targetFramework} /p:UsePrebuiltPresentationBuildTasks=true /p:BuildPresentationBuildTasksOnDemand=false /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
 
     internal static string GetPresentationBuildTasksBuildArguments
     (
@@ -300,8 +372,11 @@ internal static class BuildService
         string outputPlatform,
         string targetFramework,
         string logPath
-    ) =>
-        $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform=x64 /p:WpfNativePlatform={outputPlatform} /p:TargetFramework={targetFramework} /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
+    )
+    {
+        var runtimeFramework = targetFramework == "net472" ? WpfRuntimeDefinition.DefaultTargetFramework : targetFramework;
+        return $"\"{projectPath}\" -restore /p:Configuration=Release /p:Platform=x64 /p:WpfNativePlatform={outputPlatform} /p:TargetFramework={targetFramework} /p:WpfRuntimeTargetFramework={runtimeFramework} /p:WpfRuntimePinFrameworkPacks=true /m:1 /nr:false /v:minimal /clp:ErrorsOnly{MsBuildService.GetFileLoggerArguments(logPath)}";
+    }
 
     internal static string GetPresentationBuildTasksOutputPath
     (

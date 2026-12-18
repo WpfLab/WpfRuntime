@@ -6,6 +6,8 @@ namespace WpfReorganize.Builder;
 
 internal static class NuGetPackageService
 {
+    private static readonly string[] RuntimeIdentifiers = ["win-x64", "win-x86"];
+
     public static Dictionary<string, string> ReadPackagePaths(string builderOutputDir)
     {
         var pathsFile = Path.Join(builderOutputDir, "PackagePaths.txt");
@@ -46,7 +48,8 @@ internal static class NuGetPackageService
         WpfRuntimeDefinition.ReadRuntimePackageDependencies(repoRoot);
 
 
-    public static void CopyNativeDllsFromPackage(Dictionary<string, string> packagePaths, string rid, string destDir)
+    internal static void CopyNativeDllsFromPackage
+        (Dictionary<string, string> packagePaths, string rid, string destDir, string milPackageRoot)
     {
         if (!packagePaths.TryGetValue(rid, out var packageRoot))
         {
@@ -62,10 +65,21 @@ internal static class NuGetPackageService
             return;
         }
 
+        // Both PresentationCore builds use the RDP acceleration export introduced in the .NET 8 MIL.
+        const string milName = "wpfgfx_cor3.dll";
+        var milPath = Path.Join(milPackageRoot, "runtimes", rid, "native", milName);
+        RequirePackageFile(milPath);
         Directory.CreateDirectory(destDir);
+        File.Copy(milPath, Path.Join(destDir, milName), overwrite: true);
+        Log.Info($"  runtimes/{rid}/native/{milName} from {milPath}");
         foreach (var file in Directory.GetFiles(sourceDir, "*.dll"))
         {
             var fileName = Path.GetFileName(file);
+            if (fileName.Equals(milName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             var destPath = Path.Join(destDir, fileName);
             File.Copy(file, destPath, overwrite: true);
             Log.Info($"  runtimes/{rid}/native/{fileName}");
@@ -101,7 +115,7 @@ internal static class NuGetPackageService
         // the sibling native asset directory when loading the C++/CLI assembly. See https://github.com/dotnet/runtime/issues/38231.
         Directory.CreateDirectory(runtimeLibDestDir);
         File.Copy(sourcePath, Path.Join(runtimeLibDestDir, "ijwhost.dll"), overwrite: true);
-        Log.Info($"  runtimes/{rid}/lib/net8.0/ijwhost.dll");
+        Log.Info($"  {Path.Join(runtimeLibDestDir, "ijwhost.dll")}");
     }
 
     public static string GenerateNuspec
@@ -120,11 +134,6 @@ internal static class NuGetPackageService
         const string packageReadmeFileName = "README.md";
         File.Copy(readmePath, Path.Join(stagingDir, packageReadmeFileName), overwrite: true);
 
-        var referenceDir = Path.Join(stagingDir, "ref", "net8.0");
-        var referenceFiles = Directory.Exists(referenceDir)
-            ? Directory.GetFiles(referenceDir, "*.dll").Select(Path.GetFileName).OrderBy(x => x).ToList()
-            : [];
-
         var dependencyGroups = new StringBuilder();
         foreach (var targetFramework in PackageMetadata.TargetFrameworks)
         {
@@ -139,32 +148,27 @@ internal static class NuGetPackageService
         }
 
         var files = new StringBuilder();
-        foreach (var file in referenceFiles)
+        foreach (var framework in PackageMetadata.TargetFrameworks)
         {
-            files.AppendLine($"    <file src=\"ref\\net8.0\\{file}\" target=\"ref\\net8.0\\{file}\" />");
+            var referencePath = $"ref\\{framework}";
+            AppendNuspecFiles(files, stagingDir, framework, referencePath, referencePath, "*.dll");
+
+            foreach (var rid in RuntimeIdentifiers)
+            {
+                var runtimeLibPath = $"runtimes\\{rid}\\lib\\{framework}";
+                AppendNuspecFiles(files, stagingDir, framework, runtimeLibPath, runtimeLibPath, "*.dll");
+
+                // NuGet's runtimes/{rid}/native convention does not select assets by TFM.
+                var nativePath = $"runtimes\\{rid}\\native";
+                AppendNuspecFiles(files, stagingDir, framework, nativePath, $"native\\{framework}\\{rid}", "*.dll", excludedFile: PackageMetadata.MilFileName);
+            }
         }
 
-        foreach (var rid in new[] { "win-x64", "win-x86" })
+        // Both builds use the .NET 8 MIL. Let NuGet register it as a RID-specific native dependency.
+        foreach (var rid in RuntimeIdentifiers)
         {
-            var runtimeLibDir = Path.Join(stagingDir, "runtimes", rid, "lib", "net8.0");
-            foreach (var file in Directory.GetFiles(runtimeLibDir, "*.dll").OrderBy(Path.GetFileName))
-            {
-                var fileName = Path.GetFileName(file);
-                files.AppendLine
-                (
-                    $"    <file src=\"runtimes\\{rid}\\lib\\net8.0\\{fileName}\" target=\"runtimes\\{rid}\\lib\\net8.0\\{fileName}\" />"
-                );
-            }
-
-            var nativeDir = Path.Join(stagingDir, "runtimes", rid, "native");
-            foreach (var file in Directory.GetFiles(nativeDir, "*.dll").OrderBy(Path.GetFileName))
-            {
-                var fileName = Path.GetFileName(file);
-                files.AppendLine
-                (
-                    $"    <file src=\"runtimes\\{rid}\\native\\{fileName}\" target=\"runtimes\\{rid}\\native\\{fileName}\" />"
-                );
-            }
+            var nativePath = $"runtimes\\{rid}\\native";
+            AppendNuspecFiles(files, stagingDir, WpfRuntimeDefinition.DefaultTargetFramework, nativePath, nativePath, PackageMetadata.MilFileName);
         }
 
         files.AppendLine
@@ -204,25 +208,41 @@ internal static class NuGetPackageService
         return nuspecPath;
     }
 
+    private static void AppendNuspecFiles
+    (
+        StringBuilder files, string stagingDir, string framework, string source, string target, string pattern,
+        bool portablePdbOnly = false, string? excludedFile = null
+    )
+    {
+        var directory = Path.Join(stagingDir, framework, source.Replace('\\', Path.DirectorySeparatorChar));
+        foreach (var file in Directory.EnumerateFiles(directory, pattern).OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+        {
+            var fileName = Path.GetFileName(file);
+            if (string.Equals(fileName, excludedFile, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var relativeSource = $"{framework}\\{source}\\{fileName}";
+            if (portablePdbOnly && !IsPortablePdb(file))
+            {
+                Log.Info($"  Excluding non-portable PDB from symbol package: {relativeSource}");
+                continue;
+            }
+
+            files.AppendLine(new XElement("file", new XAttribute("src", relativeSource), new XAttribute("target", target)).ToString());
+        }
+    }
+
     public static string GenerateSymbolNuspec(string stagingDir, string version)
     {
         var files = new StringBuilder();
-        foreach (var rid in new[] { "win-x64", "win-x86" })
+        foreach (var framework in PackageMetadata.TargetFrameworks)
         {
-            var runtimeLibDir = Path.Join(stagingDir, "runtimes", rid, "lib", "net8.0");
-            foreach (var file in Directory.GetFiles(runtimeLibDir, "*.pdb").OrderBy(Path.GetFileName))
+            foreach (var rid in RuntimeIdentifiers)
             {
-                var fileName = Path.GetFileName(file);
-                if (!IsPortablePdb(file))
-                {
-                    Log.Info($"  Excluding non-portable PDB from symbol package: runtimes/{rid}/lib/net8.0/{fileName}");
-                    continue;
-                }
-
-                files.AppendLine
-                (
-                    $"    <file src=\"runtimes\\{rid}\\lib\\net8.0\\{fileName}\" target=\"runtimes\\{rid}\\lib\\net8.0\\{fileName}\" />"
-                );
+                var runtimeLibPath = $"runtimes\\{rid}\\lib\\{framework}";
+                AppendNuspecFiles(files, stagingDir, framework, runtimeLibPath, runtimeLibPath, "*.pdb", portablePdbOnly: true);
             }
         }
 
@@ -264,7 +284,7 @@ internal static class NuGetPackageService
         var propsPath = Path.Join(buildTransitiveDir, $"{PackageMetadata.Id}.props");
         var propsContent = """
                            <Project>
-                             <PropertyGroup Condition="'$(MSBuildRuntimeType)' == 'Core'">
+                             <PropertyGroup Condition="'$(MSBuildRuntimeType)' == 'Core' And $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '17.8'))">
                                <_PresentationBuildTasksAssembly>$(MSBuildThisFileDirectory)..\tools\net8.0\PresentationBuildTasks.dll</_PresentationBuildTasksAssembly>
                              </PropertyGroup>
                            </Project>
@@ -280,36 +300,50 @@ internal static class NuGetPackageService
         var targetsDir = Path.Join(stagingDir, "buildTransitive");
         Directory.CreateDirectory(targetsDir);
         var targetsPath = Path.Join(targetsDir, $"{PackageMetadata.Id}.targets");
-        var content = """
+        var content = $$"""
                       <Project>
-                        <PropertyGroup>
-                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'win-x86' Or '$(RuntimeIdentifier)' == 'win-x64'">$(RuntimeIdentifier)</_DotNetCampusWpfRuntimeIdentifier>
-                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(_DotNetCampusWpfRuntimeIdentifier)' == '' And ('$(PlatformTarget)' == 'x64' Or '$(Platform)' == 'x64')">win-x64</_DotNetCampusWpfRuntimeIdentifier>
-                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(_DotNetCampusWpfRuntimeIdentifier)' == '' And ('$(PlatformTarget)' == 'x86' Or '$(Platform)' == 'x86' Or '$(Platform)' == 'Win32' Or '$(Prefer32Bit)' == 'true')">win-x86</_DotNetCampusWpfRuntimeIdentifier>
-                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(_DotNetCampusWpfRuntimeIdentifier)' == '' And '$(NETCoreSdkRuntimeIdentifier)' == 'win-x64'">win-x64</_DotNetCampusWpfRuntimeIdentifier>
-                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(_DotNetCampusWpfRuntimeIdentifier)' == '' And '$(NETCoreSdkRuntimeIdentifier)' == 'win-x86'">win-x86</_DotNetCampusWpfRuntimeIdentifier>
+                        <PropertyGroup Condition="'$(TargetFramework)' != '' And $([MSBuild]::GetTargetFrameworkIdentifier('$(TargetFramework)')) == '.NETCoreApp'">
+                          <_DotNetCampusWpfConsumerVersion>$([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)', 2))</_DotNetCampusWpfConsumerVersion>
+                          <_DotNetCampusWpfAssetFramework Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_DotNetCampusWpfConsumerVersion)', '8.0'))">net8.0</_DotNetCampusWpfAssetFramework>
+                          <_DotNetCampusWpfAssetFramework Condition="'$(_DotNetCampusWpfAssetFramework)' == '' And $([MSBuild]::VersionGreaterThanOrEquals('$(_DotNetCampusWpfConsumerVersion)', '6.0'))">net6.0</_DotNetCampusWpfAssetFramework>
                         </PropertyGroup>
 
-                        <ItemGroup Condition="'$(_DotNetCampusWpfRuntimeIdentifier)' != ''">
-                          <_DotNetCampusWpfManagedRuntimeDll Include="$(MSBuildThisFileDirectory)..\runtimes\$(_DotNetCampusWpfRuntimeIdentifier)\lib\net8.0\*.dll"
-                                                                 Exclude="$(MSBuildThisFileDirectory)..\runtimes\$(_DotNetCampusWpfRuntimeIdentifier)\lib\net8.0\ijwhost.dll" />
-                          <_DotNetCampusWpfRuntimeDll Include="@(_DotNetCampusWpfManagedRuntimeDll)" />
-                          <_DotNetCampusWpfRuntimeDll Include="$(MSBuildThisFileDirectory)..\runtimes\$(_DotNetCampusWpfRuntimeIdentifier)\native\*.dll" />
+                        <PropertyGroup Condition="'$(_DotNetCampusWpfAssetFramework)' != ''">
+                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'win-x86' Or '$(RuntimeIdentifier)' == 'win-x64'">$(RuntimeIdentifier)</_DotNetCampusWpfRuntimeIdentifier>
+                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(_DotNetCampusWpfRuntimeIdentifier)' == '' And ('$(PlatformTarget)' == 'x64' Or '$(Platform)' == 'x64')">win-x64</_DotNetCampusWpfRuntimeIdentifier>
+                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(_DotNetCampusWpfRuntimeIdentifier)' == '' And ('$(PlatformTarget)' == 'x86' Or '$(Platform)' == 'x86' Or '$(Platform)' == 'Win32' Or '$(Prefer32Bit)' == 'true')">win-x86</_DotNetCampusWpfRuntimeIdentifier>
+                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(_DotNetCampusWpfRuntimeIdentifier)' == '' And '$(NETCoreSdkRuntimeIdentifier)' == 'win-x64'">win-x64</_DotNetCampusWpfRuntimeIdentifier>
+                          <_DotNetCampusWpfRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(_DotNetCampusWpfRuntimeIdentifier)' == '' And '$(NETCoreSdkRuntimeIdentifier)' == 'win-x86'">win-x86</_DotNetCampusWpfRuntimeIdentifier>
+                          <_DotNetCampusWpfReferenceRid>win-x64</_DotNetCampusWpfReferenceRid>
+                          <_DotNetCampusWpfReferenceRid Condition="'$(_DotNetCampusWpfRuntimeIdentifier)' != ''">$(_DotNetCampusWpfRuntimeIdentifier)</_DotNetCampusWpfReferenceRid>
+                          <_DotNetCampusWpfRuntimeLib>$(MSBuildThisFileDirectory)..\runtimes\$(_DotNetCampusWpfReferenceRid)\lib\$(_DotNetCampusWpfAssetFramework)</_DotNetCampusWpfRuntimeLib>
+                          <_DotNetCampusWpfNativeDir>$(MSBuildThisFileDirectory)..\native\$(_DotNetCampusWpfAssetFramework)\$(_DotNetCampusWpfRuntimeIdentifier)</_DotNetCampusWpfNativeDir>
+                        </PropertyGroup>
+
+                        <ItemGroup Condition="'$(_DotNetCampusWpfAssetFramework)' != '' And '$(_DotNetCampusWpfRuntimeIdentifier)' != ''">
+                          <_DotNetCampusWpfManagedRuntimeDll Include="$(_DotNetCampusWpfRuntimeLib)\*.dll"
+                                                                 Exclude="$(_DotNetCampusWpfRuntimeLib)\ijwhost.dll" />
+                          <_DotNetCampusWpfNativeDll Include="$(_DotNetCampusWpfNativeDir)\*.dll"
+                                                     Exclude="$(_DotNetCampusWpfNativeDir)\ijwhost.dll;$(_DotNetCampusWpfNativeDir)\{{PackageMetadata.MilFileName}}" />
+                          <_DotNetCampusWpfNativeDll Include="$(_DotNetCampusWpfRuntimeLib)\ijwhost.dll" />
+                          <_DotNetCampusWpfRuntimeDll Include="@(_DotNetCampusWpfManagedRuntimeDll);@(_DotNetCampusWpfNativeDll)" />
                           <Reference Include="DirectWriteForwarder">
-                            <HintPath>$(MSBuildThisFileDirectory)..\runtimes\$(_DotNetCampusWpfRuntimeIdentifier)\lib\net8.0\DirectWriteForwarder.dll</HintPath>
+                            <HintPath>$(_DotNetCampusWpfRuntimeLib)\DirectWriteForwarder.dll</HintPath>
                             <Private>true</Private>
                           </Reference>
                         </ItemGroup>
 
-                        <ItemGroup>
-                          <_DotNetCampusWpfReferenceDll Include="$(MSBuildThisFileDirectory)..\ref\net8.0\*.dll" />
+                        <ItemGroup Condition="'$(_DotNetCampusWpfAssetFramework)' != ''">
+                          <_DotNetCampusWpfReferenceDll Include="$(MSBuildThisFileDirectory)..\ref\$(_DotNetCampusWpfAssetFramework)\*.dll" />
                           <_DotNetCampusWpfReplacementDll Include="@(_DotNetCampusWpfReferenceDll)" />
-                          <_DotNetCampusWpfReplacementDll Include="$(MSBuildThisFileDirectory)..\runtimes\win-x64\lib\net8.0\*.dll" />
+                          <_DotNetCampusWpfReplacementDll Include="$(_DotNetCampusWpfRuntimeLib)\*.dll"
+                                                          Exclude="$(_DotNetCampusWpfRuntimeLib)\ijwhost.dll;$(_DotNetCampusWpfRuntimeLib)\DirectWriteForwarder.dll" />
                         </ItemGroup>
 
                         <Target Name="RemoveInboxWpfReferencesForDotNetCampusWpfLib"
                                 AfterTargets="ResolveReferences"
-                                BeforeTargets="MarkupCompilePass1;GenerateTemporaryTargetAssembly;CoreCompile">
+                                BeforeTargets="MarkupCompilePass1;GenerateTemporaryTargetAssembly;CoreCompile"
+                                Condition="'$(_DotNetCampusWpfAssetFramework)' != ''">
                           <Message Importance="high"
                                    Condition="'$(WpfRuntimeReferenceDiagnostics)' == 'true'"
                                    Text="[WpfRuntime refs before] Project=$(MSBuildProjectFullPath); TargetFramework=$(TargetFramework); RuntimeIdentifier=$(RuntimeIdentifier); FrameworkReference=@(FrameworkReference->'%(Identity)', ', '); ReferencePath=@(ReferencePath->'%(Filename)|%(Version)|%(FrameworkReferenceName)|%(Identity)', ' || ')" />
@@ -326,6 +360,8 @@ internal static class NuGetPackageService
                                                       CopyLocal="true"
                                                       IncludeRuntimeDependency="true"
                                                       ReferenceSourceTarget="DotNetCampusWpfRuntime" />
+                            <ReferenceCopyLocalPaths Remove="@(_DotNetCampusWpfManagedRuntimeDll)"
+                                                     MatchOnMetadata="Filename" />
                             <ReferenceCopyLocalPaths Include="@(_DotNetCampusWpfManagedRuntimeDll)"
                                                      CopyLocal="true"
                                                      ReferenceSourceTarget="DotNetCampusWpfRuntime" />
@@ -351,17 +387,58 @@ internal static class NuGetPackageService
                           </ItemGroup>
                         </Target>
 
-                        <Target Name="SelectDotNetCampusIjwHostPublishAsset"
-                                BeforeTargets="_HandleFileConflictsForPublish"
-                                Condition="'$(PublishSingleFile)' != 'true' And '$(_DotNetCampusWpfRuntimeIdentifier)' != ''">
+                        <!-- Keep the NuGet MIL in SDK copy-local and deps generation; only exclude the inbox competitor. -->
+                        <Target Name="PreferDotNetCampusWpfMil"
+                                BeforeTargets="_HandlePackageFileConflicts;_HandlePackageFileConflictsForPublish"
+                                DependsOnTargets="ResolvePackageAssets;ResolveTargetingPackAssets"
+                                Condition="'$(_DotNetCampusWpfAssetFramework)' != ''">
                           <ItemGroup>
-                            <_DotNetCampusIjwHostPublishAsset Include="@(ResolvedFileToPublish)"
-                                                              Condition="'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ijwhost.dll'" />
-                            <ResolvedFileToPublish Remove="@(_DotNetCampusIjwHostPublishAsset)" />
-                            <ResolvedFileToPublish Include="$(MSBuildThisFileDirectory)..\runtimes\$(_DotNetCampusWpfRuntimeIdentifier)\lib\net8.0\ijwhost.dll">
-                              <RelativePath>ijwhost.dll</RelativePath>
-                              <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-                            </ResolvedFileToPublish>
+                            <_DotNetCampusWpfPackageMil Include="@(NativeCopyLocalItems);@(RuntimeTargetsCopyLocalItems)"
+                                                       Condition="'%(NuGetPackageId)' == '{{PackageMetadata.Id}}' And '%(Filename)%(Extension)' == '{{PackageMetadata.MilFileName}}'" />
+                          </ItemGroup>
+                          <ReadLinesFromFile File="%(PackageConflictPlatformManifests.Identity)"
+                                             Condition="'@(_DotNetCampusWpfPackageMil)' != '' And '%(PackageConflictPlatformManifests.Identity)' != ''">
+                            <Output TaskParameter="Lines" ItemName="_DotNetCampusWpfPlatformManifestLine" />
+                          </ReadLinesFromFile>
+                          <ItemGroup Condition="'@(_DotNetCampusWpfPlatformManifestLine)' != ''">
+                            <_DotNetCampusWpfInboxMilLine Include="@(_DotNetCampusWpfPlatformManifestLine)"
+                                                         Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_DotNetCampusWpfPlatformManifestLine.Identity)', '(?i)^wpfgfx_cor3\.dll\|'))" />
+                          </ItemGroup>
+                          <PropertyGroup Condition="'@(_DotNetCampusWpfInboxMilLine)' != ''">
+                            <_DotNetCampusWpfPlatformManifest>$(IntermediateOutputPath)WpfLab.PlatformManifest.txt</_DotNetCampusWpfPlatformManifest>
+                          </PropertyGroup>
+                          <ItemGroup Condition="'$(_DotNetCampusWpfPlatformManifest)' != ''">
+                            <_DotNetCampusWpfPlatformManifestLine Remove="@(_DotNetCampusWpfInboxMilLine)" />
+                            <PackageConflictPlatformManifests Remove="@(PackageConflictPlatformManifests)" />
+                            <PackageConflictPlatformManifests Include="$(_DotNetCampusWpfPlatformManifest)" />
+                          </ItemGroup>
+                          <WriteLinesToFile File="$(_DotNetCampusWpfPlatformManifest)"
+                                            Lines="@(_DotNetCampusWpfPlatformManifestLine)"
+                                            Overwrite="true" WriteOnlyWhenDifferent="true"
+                                            Condition="'$(_DotNetCampusWpfPlatformManifest)' != ''" />
+                        </Target>
+
+                        <Target Name="RemoveDotNetCampusWpfInboxMilFromRuntimePack"
+                                AfterTargets="ResolveRuntimePackAssets"
+                                DependsOnTargets="PreferDotNetCampusWpfMil"
+                                Condition="'$(_DotNetCampusWpfAssetFramework)' != ''">
+                          <ItemGroup Condition="'@(_DotNetCampusWpfPackageMil)' != ''">
+                            <_DotNetCampusWpfInboxMil Include="@(RuntimePackAsset)"
+                                                     Condition="'%(RuntimePackAsset.AssetType)' == 'native' And '%(RuntimePackAsset.Filename)%(RuntimePackAsset.Extension)' == '{{PackageMetadata.MilFileName}}'" />
+                            <RuntimePackAsset Remove="@(_DotNetCampusWpfInboxMil)" />
+                            <ReferenceCopyLocalPaths Remove="@(_DotNetCampusWpfInboxMil)" />
+                          </ItemGroup>
+                        </Target>
+
+                        <Target Name="SelectDotNetCampusWpfNativePublishAssets"
+                                BeforeTargets="_HandleFileConflictsForPublish"
+                                Condition="'$(PublishSingleFile)' != 'true' And '@(_DotNetCampusWpfNativeDll)' != ''">
+                          <ItemGroup>
+                            <_DotNetCampusWpfNativePublishAsset Include="@(_DotNetCampusWpfNativeDll)"
+                                                               RelativePath="%(_DotNetCampusWpfNativeDll.Filename)%(_DotNetCampusWpfNativeDll.Extension)"
+                                                               CopyToPublishDirectory="PreserveNewest" />
+                            <ResolvedFileToPublish Remove="@(_DotNetCampusWpfNativePublishAsset)" MatchOnMetadata="RelativePath" />
+                            <ResolvedFileToPublish Include="@(_DotNetCampusWpfNativePublishAsset)" />
                           </ItemGroup>
                         </Target>
 
@@ -434,25 +511,30 @@ internal static class NuGetPackageService
             "wpfgfx_cor3.dll",
         };
 
-        foreach (var fileName in requiredReferenceAssemblies)
+        foreach (var framework in PackageMetadata.TargetFrameworks)
         {
-            RequirePackageFile(Path.Join(stagingDir, "ref", "net8.0", fileName));
-        }
-
-        foreach (var rid in new[] { "win-x64", "win-x86" })
-        {
-            foreach (var fileName in requiredRuntimeAssemblies)
+            var frameworkDir = Path.Join(stagingDir, framework);
+            foreach (var fileName in requiredReferenceAssemblies)
             {
-                RequirePackageFile(Path.Join(stagingDir, "runtimes", rid, "lib", "net8.0", fileName));
+                RequirePackageFile(Path.Join(frameworkDir, "ref", framework, fileName));
             }
 
-            foreach (var fileName in requiredNativeAssemblies)
+            foreach (var rid in RuntimeIdentifiers)
             {
-                RequirePackageFile(Path.Join(stagingDir, "runtimes", rid, "native", fileName));
-            }
-        }
+                var runtimeDir = Path.Join(frameworkDir, "runtimes", rid);
+                foreach (var fileName in requiredRuntimeAssemblies)
+                {
+                    RequirePackageFile(Path.Join(runtimeDir, "lib", framework, fileName));
+                }
 
-        Log.Info("  Package asset validation passed for win-x64 and win-x86");
+                foreach (var fileName in requiredNativeAssemblies)
+                {
+                    RequirePackageFile(Path.Join(runtimeDir, "native", fileName));
+                }
+            }
+
+            Log.Info($"  Package asset validation passed for {framework} ({string.Join(", ", RuntimeIdentifiers)})");
+        }
     }
 
     private static void RequirePackageDirectory(string packageKey, string packageRoot)

@@ -206,7 +206,10 @@ namespace MS.Internal.Text.TextInterface
                                  &hr
                                  ))
             {
-                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(faceIndex, numberOfFaces);
+                if (faceIndex >= numberOfFaces)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(faceIndex), faceIndex, null);
+                }
 
                 byte dwriteFontSimulationsFlags = DWriteTypeConverter.Convert(fontSimulationFlags);
                 IDWriteFontFace* dwriteFontFace = null;

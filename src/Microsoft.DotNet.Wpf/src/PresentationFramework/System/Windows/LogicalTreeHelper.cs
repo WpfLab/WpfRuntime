@@ -66,7 +66,11 @@ public static class LogicalTreeHelper
     public static DependencyObject FindLogicalNode( DependencyObject logicalTreeNode, string elementName )
     {
         ArgumentNullException.ThrowIfNull(logicalTreeNode);
-        ArgumentException.ThrowIfNullOrEmpty(elementName);
+        ArgumentNullException.ThrowIfNull(elementName);
+        if (elementName.Length == 0)
+        {
+            throw new ArgumentException(SR.NameNotEmptyString, nameof(elementName));
+        }
 
         DependencyObject namedElement = null;
         DependencyObject childNode = null;

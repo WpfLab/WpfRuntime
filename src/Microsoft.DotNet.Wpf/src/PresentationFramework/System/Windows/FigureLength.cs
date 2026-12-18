@@ -122,17 +122,17 @@ namespace System.Windows
             }
             if (type is FigureUnitType.Content or FigureUnitType.Page)
             {
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 1.0);
+                ArgumentRange.ThrowIfGreaterThan(value, 1.0);
             }
 
             if (type == FigureUnitType.Column)
             {
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, maxColumns);
+                ArgumentRange.ThrowIfGreaterThan(value, maxColumns);
             }
 
             if (type == FigureUnitType.Pixel)
             {
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, maxPixel);
+                ArgumentRange.ThrowIfGreaterThan(value, maxPixel);
             }
 
             _unitValue = (type == FigureUnitType.Auto) ? 0.0 : value;

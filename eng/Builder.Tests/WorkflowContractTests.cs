@@ -28,6 +28,25 @@ public sealed class WorkflowContractTests
         Assert.Contains("if: github.event_name != 'push' || github.ref != 'refs/heads/main'", workflow, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BuildWorkflow_ValidatesPackageBeforeUploadingArtifacts()
+    {
+        var workflow = ReadWorkflow("build.yml");
+        var packageJob = workflow.Split("\n  build-package:\n", StringSplitOptions.None).Last();
+        var validationStep = packageJob.IndexOf("--target package --trusted-sha", StringComparison.Ordinal);
+        var artifactStep = packageJob.IndexOf("- name: Upload NuGet package artifact", StringComparison.Ordinal);
+
+        Assert.True(validationStep >= 0 && artifactStep > validationStep);
+    }
+
+    [Fact]
+    public void BuildWorkflow_PreservesFailedPackageValidationDiagnostics()
+    {
+        var workflow = ReadWorkflow("build.yml");
+        Assert.Contains("- name: Upload package test diagnostics\n      if: failure()\n", workflow, StringComparison.Ordinal);
+        Assert.Contains("path: tested/eng/Builder/bin/package-tests", workflow, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("nupkg")]
     [InlineData("snupkg")]

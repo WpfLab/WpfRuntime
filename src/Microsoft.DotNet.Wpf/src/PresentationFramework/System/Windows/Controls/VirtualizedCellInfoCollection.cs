@@ -383,8 +383,8 @@ namespace System.Windows.Controls
         {
             get
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(index);
-                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
+                ArgumentRange.ThrowIfNegative(index);
+                ArgumentRange.ThrowIfGreaterThanOrEqual(index, Count);
 
                 return GetCellInfoFromIndex(_owner, _regions, index);
             }

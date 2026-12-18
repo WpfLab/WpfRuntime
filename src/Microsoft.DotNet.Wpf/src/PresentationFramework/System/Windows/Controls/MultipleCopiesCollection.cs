@@ -282,8 +282,8 @@ namespace System.Windows.Controls
         {
             get
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(index);
-                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, RepeatCount);
+                ArgumentRange.ThrowIfNegative(index);
+                ArgumentRange.ThrowIfGreaterThanOrEqual(index, RepeatCount);
 
                 Debug.Assert(_item != null, "_item should be non-null.");
                 return _item;

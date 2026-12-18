@@ -353,8 +353,8 @@ namespace System.Windows.Controls
         private GridViewColumnCollectionChangedEventArgs InsertPreprocess(int index, GridViewColumn column)
         {
             int count = _columns.Count;
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(index, count);
+            ArgumentRange.ThrowIfNegative(index);
+            ArgumentRange.ThrowIfGreaterThan(index, count);
 
             ValidateColumnForInsert(column);
 
@@ -421,8 +421,8 @@ namespace System.Windows.Controls
 
         private void VerifyIndexInRange(int index, [CallerArgumentExpression(nameof(index))] string indexName = null)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(index, indexName);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _actualIndices.Count, indexName);
+            ArgumentRange.ThrowIfNegative(index, indexName);
+            ArgumentRange.ThrowIfGreaterThanOrEqual(index, _actualIndices.Count, indexName);
         }
 
         // Throw if column is null or already existed in a GVCC

@@ -39,7 +39,7 @@ namespace MS.Internal
 
         public void CopyTo(T[] array, int arrayIndex)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(arrayIndex);
+            ArgumentRange.ThrowIfNegative(arrayIndex);
             ArgumentNullException.ThrowIfNull(array);
 
             int count = 0;
@@ -48,7 +48,7 @@ namespace MS.Internal
                 count++;
             }
 
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(arrayIndex, array.Length - count);
+            ArgumentRange.ThrowIfGreaterThan(arrayIndex, array.Length - count);
 
             foreach (T item in this)
             {

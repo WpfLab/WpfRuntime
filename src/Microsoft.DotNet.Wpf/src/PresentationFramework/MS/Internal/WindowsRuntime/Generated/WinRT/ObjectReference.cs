@@ -97,7 +97,10 @@ namespace WinRT
 
         protected void ThrowIfDisposed()
         {
-            ObjectDisposedException.ThrowIf(disposed, typeof(ObjectReference<>));
+            if (disposed)
+            {
+                throw new ObjectDisposedException(typeof(ObjectReference<>).FullName);
+            }
         }
 
         public void Dispose()
