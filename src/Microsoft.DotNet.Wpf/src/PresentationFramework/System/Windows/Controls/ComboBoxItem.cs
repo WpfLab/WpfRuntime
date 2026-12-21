@@ -212,6 +212,15 @@ namespace System.Windows.Controls
 
         #region Implementation
 
+        internal override void ChangeVisualState(bool useTransitions)
+        {
+            VisualStateManager.GoToState(this,
+                ParentComboBox is { IsDropDownOpenedByTouch: true } ? VisualStates.StateTouchInputMode : VisualStates.StateInputModeDefault,
+                useTransitions);
+
+            base.ChangeVisualState(useTransitions);
+        }
+
         private ComboBox ParentComboBox
         {
             get
