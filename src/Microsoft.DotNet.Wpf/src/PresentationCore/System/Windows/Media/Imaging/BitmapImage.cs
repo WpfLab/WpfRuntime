@@ -303,10 +303,12 @@ namespace System.Windows.Media.Imaging
         {
             _bitmapInit.EnsureInitializedComplete();
             Uri uri = UriSource;
-            if (_baseUri != null)
+            // An image that is loaded from StreamSource in XAML has a base URI, but no UriSource to combine with it.
+            if (_baseUri != null && UriSource != null)
                 uri = new Uri(_baseUri, UriSource);
 
-            if ((CreateOptions & BitmapCreateOptions.IgnoreImageCache) != 0)
+            // An image that is loaded from StreamSource is not in the cache.
+            if (uri != null && (CreateOptions & BitmapCreateOptions.IgnoreImageCache) != 0)
             {
                 ImagingCache.RemoveFromImageCache(uri);
             }
