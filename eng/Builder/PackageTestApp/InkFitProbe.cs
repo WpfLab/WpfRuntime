@@ -16,6 +16,8 @@ internal static class InkFitProbe
         ValidateUnevenTriplet(false);
         ValidateUnevenTriplet(true);
         ValidateParabola();
+        ValidateParabolaGuardBoundary();
+        ValidateCuspTriplet();
     }
 
     private static void ValidateArc(double width, params int[] closeSamples)
@@ -88,32 +90,87 @@ internal static class InkFitProbe
 
     private static void ValidateParabola()
     {
+        foreach (double t in new double[] { 0.1, 0.5 })
+        {
+            const double chord = 100;
+            var input = new StylusPointCollection
+            {
+                new StylusPoint(0, 0),
+                new StylusPoint(chord * t, 0),
+                new StylusPoint(chord * t, chord * (1 - t))
+            };
+            double minDistance2 = double.MaxValue;
+            foreach (StylusPoint point in Fit(input))
+            {
+                double dx = point.X - chord * t;
+                double dy = point.Y;
+                minDistance2 = Math.Min(minDistance2, dx * dx + dy * dy);
+            }
+            if (minDistance2 > MiddleSampleTolerance * MiddleSampleTolerance)
+            {
+                throw new InvalidOperationException(
+                    $"Ink parabola missed the middle sample by {Math.Sqrt(minDistance2)} DIP (t = {t}).");
+            }
+        }
+    }
+
+    private static void ValidateParabolaGuardBoundary()
+    {
+        const double chord = 100;
+        var steep = new StylusPointCollection
+        {
+            new StylusPoint(0, 0),
+            new StylusPoint(chord * 0.09, 0),
+            new StylusPoint(chord * 0.09, chord * (1 - 0.09))
+        };
+        var fittedSteep = Fit(steep);
+        if (fittedSteep.Count != 3 || !SamePosition(fittedSteep[1], steep[1]))
+            throw new InvalidOperationException("Ink steep triplet did not fall back to two segments.");
+
+        var gentle = new StylusPointCollection
+        {
+            new StylusPoint(0, 0),
+            new StylusPoint(chord * 0.11, 0),
+            new StylusPoint(chord * 0.11, chord * (1 - 0.11))
+        };
+        if (Fit(gentle).Count <= 3)
+            throw new InvalidOperationException("Ink gentle triplet collapsed to straight segments.");
+    }
+
+    private static void ValidateCuspTriplet()
+    {
+        double height = 50 * Math.Sqrt(3);
         var input = new StylusPointCollection
         {
             new StylusPoint(0, 0),
-            new StylusPoint(50, 0),
-            new StylusPoint(50, 50)
+            new StylusPoint(100, 0),
+            new StylusPoint(150, height),
+            new StylusPoint(50, height),
+            new StylusPoint(-50, height),
+            new StylusPoint(-150, height)
         };
-        var stroke = new Stroke(input, new DrawingAttributes
-        {
-            FitToCurve = true, Width = 3, Height = 3, IgnorePressure = true
-        });
         bool passesMiddle = false;
-        foreach (StylusPoint point in stroke.GetBezierStylusPoints())
+        foreach (StylusPoint point in Fit(input))
         {
-            double dx = point.X - 50;
-            double dy = point.Y;
-            if (dx * dx + dy * dy <= 0.25 * 0.25)
+            double dx = point.X - 100;
+            if (dx * dx + point.Y * point.Y <= MiddleSampleTolerance * MiddleSampleTolerance)
             {
                 passesMiddle = true;
                 break;
             }
         }
         if (!passesMiddle)
-            throw new InvalidOperationException("Ink parabola missed the middle sample.");
+            throw new InvalidOperationException("Ink cusp-bounded triplet missed the middle sample.");
     }
 
+    private static StylusPointCollection Fit(StylusPointCollection input) =>
+        new Stroke(input, new DrawingAttributes
+        {
+            FitToCurve = true, Width = 3, Height = 3, IgnorePressure = true
+        }).GetBezierStylusPoints();
+
     private const double Tolerance = 1e-6;
+    private const double MiddleSampleTolerance = 0.01;
 
     private static bool SamePosition(StylusPoint a, StylusPoint b) =>
         Math.Abs(a.X - b.X) <= Tolerance && Math.Abs(a.Y - b.Y) <= Tolerance;
