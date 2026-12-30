@@ -49,6 +49,7 @@ public partial class MainWindow : Window
             ValidateWpfAssembly(typeof(Visual).Assembly, "PresentationCore.dll");
             ValidateWpfAssembly(typeof(Application).Assembly, "PresentationFramework.dll");
             ValidateTextShaping();
+            InkFitProbe.Validate();
             Assembly directWriteForwarder = AppDomain.CurrentDomain.GetAssemblies().Single(assembly =>
                 string.Equals(assembly.GetName().Name, "DirectWriteForwarder", StringComparison.Ordinal));
             ValidateWpfAssembly(directWriteForwarder, "DirectWriteForwarder.dll");
